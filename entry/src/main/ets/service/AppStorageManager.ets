@@ -1230,8 +1230,7 @@ export async function syncAddressesRemote(showErrorToast: boolean = true,
   const userId: number = AppStorage.get<User>('user')?.id ?? 0
   AppStorage.setOrCreate<string>('addressSyncState', 'loading')
   const remoteAddresses: Address[] | null = await fetchAddressesApi(showErrorToast)
-  if (requestVersion !== addressSyncVersion || !isLoggedIn() || sessionEpoch !== getAuthSessionEpoch()
-    || userId !== (AppStorage.get<User>('user')?.id ?? 0)) {
+  if (requestVersion !== addressSyncVersion || !isAddressSessionCurrent(sessionEpoch, userId)) {
     return false
   }
   const currentAddress: Address | null = AppStorage.get<Address>('currentAddress') ?? null
@@ -1275,9 +1274,10 @@ export async function addAddressRemoteAndGet(name: string, phone: string, detail
   latitude?: number, longitude?: number, mapAddress?: string, doorDetail?: string,
   tag?: string): Promise<Address | null> {
   const sessionEpoch: number = getAuthSessionEpoch()
+  const userId: number = AppStorage.get<User>('user')?.id ?? 0
   const address: Address | null = await addAddressAndFetchApi(name, phone, detail, isDefault, latitude, longitude,
     mapAddress, doorDetail, tag)
-  if (address === null || sessionEpoch !== getAuthSessionEpoch()) {
+  if (address === null || !isAddressSessionCurrent(sessionEpoch, userId)) {
     return null
   }
   const cached: Address[] = AppStorage.get<Address[]>('addressList') || []
@@ -1307,55 +1307,68 @@ export async function addAddressRemoteAndGet(name: string, phone: string, detail
     AppStorage.setOrCreate<Address>('currentAddress', address)
   }
   await saveAllData()
+  if (!isAddressSessionCurrent(sessionEpoch, userId)) { return null }
   await syncAddressesRemote(false)
+  if (!isAddressSessionCurrent(sessionEpoch, userId)) { return null }
   logInfo('Api', `远程新增地址成功 addressId=${address.id}`)
   return address
+}
+
+function isAddressSessionCurrent(sessionEpoch: number, userId: number): boolean {
+  return isLoggedIn() && sessionEpoch === getAuthSessionEpoch() && userId === (AppStorage.get<User>('user')?.id ?? 0)
 }
 
 /**
  * 远程删除地址
  */
 export async function deleteAddressRemote(addressId: number): Promise<boolean> {
+  const sessionEpoch: number = getAuthSessionEpoch()
+  const userId: number = AppStorage.get<User>('user')?.id ?? 0
   const ok: boolean = await deleteAddressApi(addressId)
-  if (ok) {
-    await syncAddressesRemote()
-    logInfo('Api', `远程删除地址 addressId=${addressId}`)
-  }
-  return ok
+  if (!ok || !isAddressSessionCurrent(sessionEpoch, userId)) { return false }
+
+  await syncAddressesRemote()
+  if (!isAddressSessionCurrent(sessionEpoch, userId)) { return false }
+  logInfo('Api', `远程删除地址 addressId=${addressId}`)
+  return true
 }
 
 export async function updateAddressRemote(addressId: number, name: string, phone: string, detail: string,
   isDefault: boolean, latitude?: number, longitude?: number, mapAddress?: string,
   doorDetail?: string, tag?: string): Promise<boolean> {
+  const sessionEpoch: number = getAuthSessionEpoch()
+  const userId: number = AppStorage.get<User>('user')?.id ?? 0
   const ok: boolean = await updateAddressApi(addressId, name, phone, detail, isDefault, latitude, longitude,
     mapAddress, doorDetail, tag)
-  if (ok) {
-    await syncAddressesRemote()
-    logInfo('Api', `远程更新地址 addressId=${addressId}`)
-  }
-  return ok
+  if (!ok || !isAddressSessionCurrent(sessionEpoch, userId)) { return false }
+
+  await syncAddressesRemote()
+  if (!isAddressSessionCurrent(sessionEpoch, userId)) { return false }
+  logInfo('Api', `远程更新地址 addressId=${addressId}`)
+  return true
 }
+
+export type DefaultAddressResult = 'updated' | 'sync-failed' | 'failed'
 
 /**
  * 远程设置默认地址
  */
-export async function setDefaultAddressRemote(addressId: number, fromCheckout: boolean = false): Promise<boolean> {
+export async function setDefaultAddressRemote(addressId: number,
+  fromCheckout: boolean = false): Promise<DefaultAddressResult> {
   const sessionEpoch: number = getAuthSessionEpoch()
   const userId: number = AppStorage.get<User>('user')?.id ?? 0
   const previousAddressId: number = AppStorage.get<Address>('currentAddress')?.id
     ?? AppStorage.get<number>('pendingAddressId') ?? 0
   const ok: boolean = await setDefaultAddressApi(addressId, false)
-  if (!ok || !isLoggedIn() || sessionEpoch !== getAuthSessionEpoch()
-    || userId !== (AppStorage.get<User>('user')?.id ?? 0)) {
-    return false
-  }
+  if (!ok || !isAddressSessionCurrent(sessionEpoch, userId)) { return 'failed' }
   const checkoutSelection: CheckoutAddressSelection | undefined = fromCheckout
     ? { previousAddressId: previousAddressId, defaultAddressId: addressId } : undefined
   const synced: boolean = await syncAddressesRemote(false, checkoutSelection)
+  if (!isAddressSessionCurrent(sessionEpoch, userId)) { return 'failed' }
   if (synced) {
     logInfo('Api', `远程设置默认地址 addressId=${addressId}`)
   }
-  return synced
+  return synced ? 'updated' : 'sync-failed'
 }
 
 registerSessionExpiredHandler(clearLocalSessionState)

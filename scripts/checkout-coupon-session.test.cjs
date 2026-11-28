@@ -137,7 +137,7 @@ test('create-order feedback distinguishes confirmed rejection, pending server wo
 // Run the actual address write and sync against deferred API responses.
 const syncAddressSource = storageSource.slice(storageSource.indexOf('export async function syncAddressesRemote('),
   storageSource.indexOf('export async function addAddressRemote('));
-const defaultAddressSource = storageSource.slice(storageSource.indexOf('export async function setDefaultAddressRemote('),
+const addressMutationSource = storageSource.slice(storageSource.indexOf('export async function addAddressRemoteAndGet('),
   storageSource.indexOf('registerSessionExpiredHandler(clearLocalSessionState)'));
 
 function addressSession() {
@@ -148,10 +148,11 @@ function addressSession() {
   const rows = [{ ...original, isDefault: false }, updated, other];
   const storage = new Map([['user', { id: 1 }], ['currentAddress', original]]);
   const reply = () => new Promise(resolve => requests.push(resolve));
-  vm.runInNewContext(compile('let addressSyncVersion = 0;\n' + syncAddressSource + '\n' + defaultAddressSource), {
+  vm.runInNewContext(compile('let addressSyncVersion = 0;\n' + syncAddressSource + '\n' + addressMutationSource), {
     exports: result, AppStorage: { get: key => storage.get(key), setOrCreate: (key, value) => storage.set(key, value) },
     getAuthSessionEpoch: () => state.epoch, isLoggedIn: () => true,
-    setDefaultAddressApi: reply, fetchAddressesApi: reply, deduplicateAddresses: value => value,
+    setDefaultAddressApi: reply, fetchAddressesApi: reply, updateAddressApi: reply, deleteAddressApi: reply,
+    addAddressAndFetchApi: reply, deduplicateAddresses: value => value,
     logInfo: () => {}, logWarn: () => {}, saveAllData: async () => {},
   });
   return { state, storage, result, requests, rows, original, updated, other };
@@ -165,7 +166,7 @@ test('checkout uses the server-confirmed default while profile preserves its sel
     await tick();
     assert.equal(r.storage.get('currentAddress'), r.original, 'the write alone cannot select an address');
     r.requests.shift()(r.rows);
-    assert.equal(await pending, true);
+    assert.equal(await pending, 'updated');
     assert.equal(r.storage.get('addressList').find(row => row.isDefault), r.updated);
     assert.equal(r.storage.get('currentAddress'), fromCheckout ? r.updated : r.rows[0]);
   }
@@ -178,7 +179,7 @@ test('default address write and sync failures leave the checkout selection intac
     r.requests.shift()(writeSucceeds);
     await tick();
     if (writeSucceeds) r.requests.shift()(null);
-    assert.equal(await pending, false);
+    assert.equal(await pending, writeSucceeds ? 'sync-failed' : 'failed');
     assert.equal(r.storage.get('currentAddress'), r.original);
   }
 });
@@ -192,7 +193,7 @@ test('selecting another address during either request wins over the new default'
     await tick();
     if (!selectDuringWrite) r.storage.set('currentAddress', r.other);
     r.requests.shift()(r.rows);
-    assert.equal(await pending, true);
+    assert.equal(await pending, 'updated');
     assert.equal(r.storage.get('currentAddress'), r.other);
   }
 });
@@ -212,8 +213,46 @@ test('old default address responses cannot change another account', async () => 
     r.requests.shift()(switchDuringWrite ? true : r.rows);
     await tick();
     assert.equal(r.requests.length, 0, 'no address sync may start in the new account');
-    assert.equal(await pending, false);
+    assert.equal(await pending, 'failed');
     assert.equal(r.storage.get('currentAddress'), newAddress);
+  }
+});
+
+test('old edit and delete responses cannot start or complete a new account address sync', async () => {
+  for (const operation of ['update', 'delete']) {
+    for (const switchDuringWrite of [true, false]) {
+      const r = addressSession();
+      const pending = operation === 'update'
+        ? r.result.updateAddressRemote(11, '旧账号', '13800000001', '旧门牌', false)
+        : r.result.deleteAddressRemote(11);
+      if (!switchDuringWrite) {
+        r.requests.shift()(true);
+        await tick();
+      }
+      const newAddress = { id: 99, name: '另一账号' };
+      r.state.epoch += 1;
+      r.storage.set('user', { id: 2 });
+      r.storage.set('currentAddress', newAddress);
+      r.requests.shift()(switchDuringWrite ? true : r.rows);
+      await tick();
+      assert.equal(r.requests.length, 0, operation + ' cannot sync for the next account');
+      assert.equal(await pending, false);
+      assert.equal(r.storage.get('currentAddress'), newAddress);
+    }
+  }
+});
+
+test('confirmed edit and delete still refresh the active account address list', async () => {
+  for (const operation of ['update', 'delete']) {
+    const r = addressSession();
+    const pending = operation === 'update'
+      ? r.result.updateAddressRemote(11, '当前账号', '13800000001', '新门牌', false)
+      : r.result.deleteAddressRemote(11);
+    r.requests.shift()(true);
+    await tick();
+    r.requests.shift()(r.rows);
+    assert.equal(await pending, true);
+    assert.deepEqual(r.storage.get('addressList'), r.rows);
   }
 });
 

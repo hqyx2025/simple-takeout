@@ -8,7 +8,7 @@ import { AppButtonStyle, AppCardStyle, AppInputStyle } from '../common/theme/App
 import { AppMotion } from '../common/theme/AppMotion'
 import { Address, User } from '../model/Models'
 import { getAuthSessionEpoch } from '../service/HttpClient'
-import { addAddressRemote, deleteAddressRemote, updateAddressRemote, setDefaultAddressRemote, syncAddressesRemote, deduplicateAddresses, isLoggedIn, getLastRemoteErrorMessage } from '../service/AppStorageManager'
+import { DefaultAddressResult, addAddressRemote, deleteAddressRemote, updateAddressRemote, setDefaultAddressRemote, syncAddressesRemote, deduplicateAddresses, isLoggedIn, getLastRemoteErrorMessage } from '../service/AppStorageManager'
 import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS } from '../common/Constants'
 import { PageHeader } from '../components/PageHeader'
 import { ConfirmDialog } from '../components/ConfirmDialog'
@@ -93,12 +93,14 @@ export struct AddressListPage {
   @State saving: boolean = false
   @State settingDefault: boolean = false
   private fromCheckout: boolean = false
+  private pageActive: boolean = false
   @State pendingDeleteAddress: Address | null = null
 
   onBack: () => void = () => { router.back() }
   onSelectAddress: (address: Address) => void = () => {}
 
   async aboutToAppear(): Promise<void> {
+    this.pageActive = true
     this.fromCheckout = router.getParams()?.fromCheckout ?? false
     // 先清理本地缓存中的重复地址，再等待后端最新数据，避免重复“当前位置”短暂显示。
     const cachedAddresses: Address[] = AppStorage.get<Address[]>('addressList') || []
@@ -110,7 +112,10 @@ export struct AddressListPage {
       return
     }
     // 等待首次同步完成，避免它在设置默认地址后用旧数据覆盖 UI。
+    const sessionEpoch: number = getAuthSessionEpoch()
+    const userId: number = AppStorage.get<User>('user')?.id ?? 0
     await syncAddressesRemote()
+    if (!this.isOperationCurrent(sessionEpoch, userId)) { return }
     if (AppStorage.get<boolean>('merchantOpenAddressForm') || false) {
       AppStorage.setOrCreate<boolean>('merchantOpenAddressForm', false)
       this.openAddForm()
@@ -118,6 +123,7 @@ export struct AddressListPage {
   }
 
   aboutToDisappear(): void {
+    this.pageActive = false
     // 无论通过选择地址、顶部返回还是系统返回离开，都不能把下一次普通地址管理误判为选择模式。
     AppStorage.setOrCreate<boolean>('addressSelectionMode', false)
   }
@@ -628,6 +634,11 @@ export struct AddressListPage {
     }
   }
 
+  private isOperationCurrent(sessionEpoch: number, userId: number): boolean {
+    return this.pageActive && isLoggedIn() && sessionEpoch === getAuthSessionEpoch()
+      && userId === (AppStorage.get<User>('user')?.id ?? 0)
+  }
+
   // 设为默认地址
   async setDefault(addr: Address): Promise<void> {
     if (!isLoggedIn()) {
@@ -641,9 +652,13 @@ export struct AddressListPage {
     const userId: number = AppStorage.get<User>('user')?.id ?? 0
     this.settingDefault = true
     try {
-      const ok: boolean = await setDefaultAddressRemote(addr.id, this.fromCheckout)
-      if (sessionEpoch !== getAuthSessionEpoch() || userId !== (AppStorage.get<User>('user')?.id ?? 0)) { return }
-      if (!ok) {
+      const result: DefaultAddressResult = await setDefaultAddressRemote(addr.id, this.fromCheckout)
+      if (!this.isOperationCurrent(sessionEpoch, userId)) { return }
+      if (result === 'sync-failed') {
+        promptAction.showToast({ message: '默认地址已保存，列表暂未同步，请重新打开地址页', duration: 2500 })
+        return
+      }
+      if (result === 'failed') {
         this.showOperationFailure('设置默认地址', getLastRemoteErrorMessage())
         return
       }
@@ -659,7 +674,10 @@ export struct AddressListPage {
       this.showLoginRequired()
       return
     }
+    const sessionEpoch: number = getAuthSessionEpoch()
+    const userId: number = AppStorage.get<User>('user')?.id ?? 0
     const ok: boolean = await deleteAddressRemote(addr.id)
+    if (!this.isOperationCurrent(sessionEpoch, userId)) { return }
     if (!ok) {
       this.showOperationFailure('删除地址')
       return
@@ -704,12 +722,15 @@ export struct AddressListPage {
     submittedForm.longitude = this.formData.longitude
     submittedForm.tag = this.formData.tag
     submittedForm.isDefault = this.formData.isDefault
+    const sessionEpoch: number = getAuthSessionEpoch()
+    const userId: number = AppStorage.get<User>('user')?.id ?? 0
     this.saving = true
     try {
       if (editingAddress === null) {
         const ok: boolean = await addAddressRemote(name, phone, this.getFormAddressDetail(),
           submittedForm.isDefault, submittedForm.latitude, submittedForm.longitude,
           address, submittedForm.detail, submittedForm.tag)
+        if (!this.isOperationCurrent(sessionEpoch, userId)) { return }
         if (!ok) {
           this.showOperationFailure('新增地址', getLastRemoteErrorMessage())
           return
@@ -718,6 +739,7 @@ export struct AddressListPage {
         const ok: boolean = await updateAddressRemote(editingAddress.id, name, phone,
           this.getFormAddressDetail(), submittedForm.isDefault, submittedForm.latitude, submittedForm.longitude,
           address, submittedForm.detail, submittedForm.tag)
+        if (!this.isOperationCurrent(sessionEpoch, userId)) { return }
         if (!ok) {
           this.showOperationFailure('更新地址', getLastRemoteErrorMessage())
           return
