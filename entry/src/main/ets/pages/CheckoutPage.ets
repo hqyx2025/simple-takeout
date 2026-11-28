@@ -62,6 +62,7 @@ export struct CheckoutPage {
   @State storeItems: CartItem[] = []
   @State storeInfo: StoreItem | null = null
   @State currentAddress: Address | null = null
+  @StorageProp('currentAddress') @Watch('onCheckoutAddressChanged') sharedAddress: Address | null = null
   @State deliveryStores: StoreItem[] = []
   @StorageLink('couponList') @Watch('onCouponListChanged') couponList: Coupon[] = []
   @State selectedCoupon: Coupon | null = null
@@ -141,9 +142,12 @@ export struct CheckoutPage {
       if (this.pageOwnerId > 0) { this.clearCheckoutSession() }
       return
     }
-    // 从地址管理页返回后，立即刷新本次结算使用的地址。
-    if (this.submitting || this.submissionUncertain) { return }
-    this.currentAddress = AppStorage.get<Address>('currentAddress') ?? null
+    this.onCheckoutAddressChanged()
+  }
+
+  private onCheckoutAddressChanged(): void {
+    if (this.submitting || this.submissionUncertain || !this.isCheckoutCurrent(this.requestVersion)) { return }
+    this.currentAddress = this.sharedAddress
     this.refreshCouponOptions()
     this.refreshDeliveryStores(this.requestVersion)
   }
@@ -204,7 +208,7 @@ export struct CheckoutPage {
   private openAddressSelector(): void {
     if (this.submitting || this.submissionUncertain || !this.isCheckoutCurrent(this.requestVersion)) { return }
     AppStorage.setOrCreate<boolean>('addressSelectionMode', true)
-    router.pushUrl({ url: 'pages/AddressListPage' })
+    router.pushUrl({ url: 'pages/AddressListPage', params: { fromCheckout: true } })
   }
 
   private async refreshDeliveryStores(version: number): Promise<void> {

@@ -1211,10 +1211,16 @@ export async function deleteAnnouncementRemote(announcementId: number): Promise<
   return await deleteAnnouncementApi(announcementId)
 }
 
+interface CheckoutAddressSelection {
+  previousAddressId: number
+  defaultAddressId: number
+}
+
 /**
  * 从后端拉取地址并写入 addressList
  */
-export async function syncAddressesRemote(showErrorToast: boolean = true): Promise<boolean> {
+export async function syncAddressesRemote(showErrorToast: boolean = true,
+  checkoutSelection?: CheckoutAddressSelection): Promise<boolean> {
   if (!isLoggedIn()) {
     logWarn('Api', '同步地址跳过：用户未登录')
     return false
@@ -1241,8 +1247,13 @@ export async function syncAddressesRemote(showErrorToast: boolean = true): Promi
   const selectedAddress: Address | undefined = selectedId > 0
     ? addresses.find((address: Address) => address.id === selectedId)
     : undefined
-  const nextAddress: Address | undefined = selectedAddress ?? addresses.find((address: Address) => address.isDefault) ?? addresses[0]
-  AppStorage.setOrCreate<Address | null>('currentAddress', nextAddress === undefined ? null : nextAddress)
+  const defaultAddress: Address | undefined = addresses.find((address: Address) => address.isDefault)
+  // 只使用服务端最新默认地址，并保留请求期间用户主动更换的收货地址。
+  const checkoutDefault: Address | undefined = checkoutSelection !== undefined
+    && selectedId === checkoutSelection.previousAddressId
+    && defaultAddress?.id === checkoutSelection.defaultAddressId ? defaultAddress : undefined
+  const nextAddress: Address | undefined = checkoutDefault ?? selectedAddress ?? defaultAddress ?? addresses[0]
+  AppStorage.setOrCreate<Address | null>('currentAddress', nextAddress ?? null)
   AppStorage.setOrCreate<number>('pendingAddressId', 0)
   AppStorage.setOrCreate<string>('addressSyncState', 'ready')
   await saveAllData()
@@ -1328,13 +1339,23 @@ export async function updateAddressRemote(addressId: number, name: string, phone
 /**
  * 远程设置默认地址
  */
-export async function setDefaultAddressRemote(addressId: number): Promise<boolean> {
-  const ok: boolean = await setDefaultAddressApi(addressId)
-  if (ok) {
-    await syncAddressesRemote()
+export async function setDefaultAddressRemote(addressId: number, fromCheckout: boolean = false): Promise<boolean> {
+  const sessionEpoch: number = getAuthSessionEpoch()
+  const userId: number = AppStorage.get<User>('user')?.id ?? 0
+  const previousAddressId: number = AppStorage.get<Address>('currentAddress')?.id
+    ?? AppStorage.get<number>('pendingAddressId') ?? 0
+  const ok: boolean = await setDefaultAddressApi(addressId, false)
+  if (!ok || !isLoggedIn() || sessionEpoch !== getAuthSessionEpoch()
+    || userId !== (AppStorage.get<User>('user')?.id ?? 0)) {
+    return false
+  }
+  const checkoutSelection: CheckoutAddressSelection | undefined = fromCheckout
+    ? { previousAddressId: previousAddressId, defaultAddressId: addressId } : undefined
+  const synced: boolean = await syncAddressesRemote(false, checkoutSelection)
+  if (synced) {
     logInfo('Api', `远程设置默认地址 addressId=${addressId}`)
   }
-  return ok
+  return synced
 }
 
 registerSessionExpiredHandler(clearLocalSessionState)

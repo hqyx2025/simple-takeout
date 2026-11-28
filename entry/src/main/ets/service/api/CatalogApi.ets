@@ -303,8 +303,8 @@ export async function updateAddressApi(addressId: number, name: string, phone: s
   return resp.code === 200
 }
 
-export async function setDefaultAddressApi(addressId: number): Promise<boolean> {
-  const resp: ApiResponse<Object> = await put<Object>(`/api/addresses/${addressId}/default`, undefined)
+export async function setDefaultAddressApi(addressId: number, showErrorToast: boolean = true): Promise<boolean> {
+  const resp: ApiResponse<Object> = await put<Object>(`/api/addresses/${addressId}/default`, undefined, showErrorToast)
   return resp.code === 200
 }
 

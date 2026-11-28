@@ -134,6 +134,89 @@ test('create-order feedback distinguishes confirmed rejection, pending server wo
   assert.equal(await result.createOrderApi(1, [], 10, 0, '', [], '', 'stable-key'), order);
 });
 
+// Run the actual address write and sync against deferred API responses.
+const syncAddressSource = storageSource.slice(storageSource.indexOf('export async function syncAddressesRemote('),
+  storageSource.indexOf('export async function addAddressRemote('));
+const defaultAddressSource = storageSource.slice(storageSource.indexOf('export async function setDefaultAddressRemote('),
+  storageSource.indexOf('registerSessionExpiredHandler(clearLocalSessionState)'));
+
+function addressSession() {
+  const result = {}, state = { epoch: 1 }, requests = [];
+  const original = { id: 10, name: '原地址', isDefault: true };
+  const updated = { id: 11, name: '最新地址', isDefault: true, latitude: 22.7, longitude: 108.4 };
+  const other = { id: 12, name: '手选地址', isDefault: false };
+  const rows = [{ ...original, isDefault: false }, updated, other];
+  const storage = new Map([['user', { id: 1 }], ['currentAddress', original]]);
+  const reply = () => new Promise(resolve => requests.push(resolve));
+  vm.runInNewContext(compile('let addressSyncVersion = 0;\n' + syncAddressSource + '\n' + defaultAddressSource), {
+    exports: result, AppStorage: { get: key => storage.get(key), setOrCreate: (key, value) => storage.set(key, value) },
+    getAuthSessionEpoch: () => state.epoch, isLoggedIn: () => true,
+    setDefaultAddressApi: reply, fetchAddressesApi: reply, deduplicateAddresses: value => value,
+    logInfo: () => {}, logWarn: () => {}, saveAllData: async () => {},
+  });
+  return { state, storage, result, requests, rows, original, updated, other };
+}
+
+test('checkout uses the server-confirmed default while profile preserves its selected address', async () => {
+  for (const fromCheckout of [true, false]) {
+    const r = addressSession();
+    const pending = r.result.setDefaultAddressRemote(11, fromCheckout);
+    r.requests.shift()(true);
+    await tick();
+    assert.equal(r.storage.get('currentAddress'), r.original, 'the write alone cannot select an address');
+    r.requests.shift()(r.rows);
+    assert.equal(await pending, true);
+    assert.equal(r.storage.get('addressList').find(row => row.isDefault), r.updated);
+    assert.equal(r.storage.get('currentAddress'), fromCheckout ? r.updated : r.rows[0]);
+  }
+});
+
+test('default address write and sync failures leave the checkout selection intact', async () => {
+  for (const writeSucceeds of [false, true]) {
+    const r = addressSession();
+    const pending = r.result.setDefaultAddressRemote(11, true);
+    r.requests.shift()(writeSucceeds);
+    await tick();
+    if (writeSucceeds) r.requests.shift()(null);
+    assert.equal(await pending, false);
+    assert.equal(r.storage.get('currentAddress'), r.original);
+  }
+});
+
+test('selecting another address during either request wins over the new default', async () => {
+  for (const selectDuringWrite of [true, false]) {
+    const r = addressSession();
+    const pending = r.result.setDefaultAddressRemote(11, true);
+    if (selectDuringWrite) r.storage.set('currentAddress', r.other);
+    r.requests.shift()(true);
+    await tick();
+    if (!selectDuringWrite) r.storage.set('currentAddress', r.other);
+    r.requests.shift()(r.rows);
+    assert.equal(await pending, true);
+    assert.equal(r.storage.get('currentAddress'), r.other);
+  }
+});
+
+test('old default address responses cannot change another account', async () => {
+  for (const switchDuringWrite of [true, false]) {
+    const r = addressSession();
+    const pending = r.result.setDefaultAddressRemote(11, true);
+    if (!switchDuringWrite) {
+      r.requests.shift()(true);
+      await tick();
+    }
+    const newAddress = { id: 99, name: '另一账号' };
+    r.state.epoch += 1;
+    r.storage.set('user', { id: 2 });
+    r.storage.set('currentAddress', newAddress);
+    r.requests.shift()(switchDuringWrite ? true : r.rows);
+    await tick();
+    assert.equal(r.requests.length, 0, 'no address sync may start in the new account');
+    assert.equal(await pending, false);
+    assert.equal(r.storage.get('currentAddress'), newAddress);
+  }
+});
+
 // Run the real page's non-rendering methods; requests can complete after navigation or logout.
 const pageSource = fs.readFileSync(path.join(root, 'entry/src/main/ets/pages/CheckoutPage.ets'), 'utf8');
 const pageLogic = pageSource.slice(0, pageSource.indexOf('\n  build() {')).replace('export struct CheckoutPage', 'export class CheckoutPage') + '\n}';
@@ -153,10 +236,11 @@ function checkoutPage() {
   vm.runInNewContext(compile(pageLogic), {
     exports: result,
     Entry: value => value, Component: value => value, State: () => {},
-    StorageLink: () => () => {}, Watch: () => () => {},
+    StorageLink: () => () => {}, StorageProp: () => () => {}, Watch: () => () => {},
     AppStorage: { get: key => storage.get(key), setOrCreate: (key, value) => storage.set(key, value) },
     require: name => name.endsWith('CheckoutCouponRules') ? rules
       : name.endsWith('HttpClient') ? { getAuthSessionEpoch: () => state.epoch, getServerNowEpochMs: () => now }
+      : name.endsWith('CatalogApi') ? { fetchStoreDetailApi: async id => stores.find(store => store.id === id) ?? null }
       : name.endsWith('AppStorageManager') ? services
       : name.endsWith('UiNavigation') ? navigation
       : name.endsWith('AppLogger') ? { logInfo: () => {} }
@@ -166,6 +250,7 @@ function checkoutPage() {
       : {},
   });
   const page = new result.CheckoutPage();
+  Object.defineProperty(page, 'sharedAddress', { get: () => storage.get('currentAddress') ?? null });
   Object.assign(page, {
     loggedIn: true, sessionUser: { id: 1 }, pageActive: true, pageOwnerId: 1, pageSessionEpoch: 1,
     couponOptionsReady: true, currentAddress: { id: 10 }, remark: '少辣，不要香菜', checkoutStoreIds: [1, 2],
@@ -175,17 +260,34 @@ function checkoutPage() {
 }
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
-test('address return preserves remark and explicit no-coupon choice', () => {
+test('address return preserves remark and explicit no-coupon choice', async () => {
   const r = checkoutPage();
   r.page.couponList = [base];
   r.page.selectCoupon(null);
+  r.page.openAddressSelector();
+  assert.equal(r.navigations.at(-1).params?.fromCheckout, true);
   r.page.onPageHide();
   r.storage.set('currentAddress', { id: 11 });
   r.page.onPageShow();
+  await tick();
   assert.equal(r.page.currentAddress.id, 11);
+  assert.equal(r.page.deliveryStores.length, 2);
   assert.equal(r.page.remark, '少辣，不要香菜');
   assert.equal(r.page.couponChoiceMode, 'NONE');
   assert.equal(r.page.selectedCoupon, null);
+});
+
+test('a default sync that finishes after returning updates checkout without changing coupon choice', async () => {
+  const r = checkoutPage();
+  r.page.couponList = [base];
+  r.page.selectCoupon(null);
+  r.page.onPageShow();
+  await tick();
+  r.storage.set('currentAddress', { id: 12 });
+  r.page.onCheckoutAddressChanged();
+  assert.equal(r.page.currentAddress.id, 12);
+  assert.equal(r.page.selectedCoupon, null);
+  assert.equal(r.page.couponChoiceMode, 'NONE');
 });
 
 test('submission freezes address, remark and coupon while partial retry keeps the same store key', async () => {

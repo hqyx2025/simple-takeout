@@ -46,6 +46,7 @@ export interface RouterParamsCompat {
   orderId?: number
   storeId?: number
   goodsId?: number
+  fromCheckout?: boolean
   resetMode?: 'login' | 'payment'
   phoneHint?: string
 }

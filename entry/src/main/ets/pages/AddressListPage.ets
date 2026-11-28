@@ -6,7 +6,8 @@ import { AppButtonStyle, AppCardStyle, AppInputStyle } from '../common/theme/App
  * 支持地址的增删改查与设置默认地址
  */
 import { AppMotion } from '../common/theme/AppMotion'
-import { Address } from '../model/Models'
+import { Address, User } from '../model/Models'
+import { getAuthSessionEpoch } from '../service/HttpClient'
 import { addAddressRemote, deleteAddressRemote, updateAddressRemote, setDefaultAddressRemote, syncAddressesRemote, deduplicateAddresses, isLoggedIn, getLastRemoteErrorMessage } from '../service/AppStorageManager'
 import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS } from '../common/Constants'
 import { PageHeader } from '../components/PageHeader'
@@ -90,12 +91,15 @@ export struct AddressListPage {
   @State formData: AddressFormData = new AddressFormData()
   @State locatingCurrent: boolean = false
   @State saving: boolean = false
+  @State settingDefault: boolean = false
+  private fromCheckout: boolean = false
   @State pendingDeleteAddress: Address | null = null
 
   onBack: () => void = () => { router.back() }
   onSelectAddress: (address: Address) => void = () => {}
 
   async aboutToAppear(): Promise<void> {
+    this.fromCheckout = router.getParams()?.fromCheckout ?? false
     // 先清理本地缓存中的重复地址，再等待后端最新数据，避免重复“当前位置”短暂显示。
     const cachedAddresses: Address[] = AppStorage.get<Address[]>('addressList') || []
     const visibleAddresses: Address[] = deduplicateAddresses(cachedAddresses)
@@ -223,6 +227,7 @@ export struct AddressListPage {
                         .fontColor(COLORS.TEXT_SECONDARY)
                         .backgroundColor(Color.Transparent)
                         .padding({ left: SPACING.SM, right: SPACING.SM })
+                        .enabled(!this.settingDefault)
                         .onClick(() => { this.setDefault(addr) })
                     }
                   }
@@ -532,7 +537,7 @@ export struct AddressListPage {
     promptAction.showToast({ message: message, duration: 2200 })
   }
 
-  private copyAddresses(source: Address[], defaultId?: number): Address[] {
+  private copyAddresses(source: Address[]): Address[] {
     const copied: Address[] = []
     source.forEach((item: Address) => {
       const address: Address = {
@@ -541,7 +546,7 @@ export struct AddressListPage {
         phone: item.phone,
         address: item.address,
         detail: item.detail,
-        isDefault: defaultId === undefined ? item.isDefault : item.id === defaultId,
+        isDefault: item.isDefault,
         tag: item.tag,
         latitude: item.latitude,
         longitude: item.longitude
@@ -630,19 +635,23 @@ export struct AddressListPage {
       return
     }
 
-    const previous: Address[] = this.copyAddresses(this.addressList)
-    // 先更新当前页面，接口成功后再用服务端同步结果校准，保证点击后立即有反馈。
-    this.applyAddressList(this.copyAddresses(this.addressList, addr.id))
-    const ok: boolean = await setDefaultAddressRemote(addr.id)
-    if (!ok) {
-      this.applyAddressList(previous)
-      this.showOperationFailure('设置默认地址')
-      return
-    }
+    if (this.settingDefault) { return }
 
-    const syncedAddresses: Address[] = AppStorage.get<Address[]>('addressList') || this.addressList
-    this.applyAddressList(this.copyAddresses(syncedAddresses, addr.id))
-    promptAction.showToast({ message: '已设为默认地址', duration: 1200 })
+    const sessionEpoch: number = getAuthSessionEpoch()
+    const userId: number = AppStorage.get<User>('user')?.id ?? 0
+    this.settingDefault = true
+    try {
+      const ok: boolean = await setDefaultAddressRemote(addr.id, this.fromCheckout)
+      if (sessionEpoch !== getAuthSessionEpoch() || userId !== (AppStorage.get<User>('user')?.id ?? 0)) { return }
+      if (!ok) {
+        this.showOperationFailure('设置默认地址', getLastRemoteErrorMessage())
+        return
+      }
+      this.addressListRevision += 1
+      promptAction.showToast({ message: '已设为默认地址', duration: 1200 })
+    } finally {
+      this.settingDefault = false
+    }
   }
 
   async deleteAddress(addr: Address): Promise<void> {
