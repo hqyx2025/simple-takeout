@@ -60,7 +60,8 @@ def validate_assets(data):
 
 def rows(database, table, columns):
     fields = ','.join(f"'{c}',`{c}`" for c in columns)
-    return [json.loads(line) for line in database.run(f'SELECT JSON_OBJECT({fields}) FROM `{table}` ORDER BY id;').splitlines() if line]
+    # mysql --batch --raw separates records with LF. U+0085 may occur inside a legacy title.
+    return [json.loads(line) for line in database.run(f'SELECT JSON_OBJECT({fields}) FROM `{table}` ORDER BY id;').split('\n') if line]
 
 
 def updates(database, data):
@@ -144,7 +145,7 @@ def main():
         class Fixture:
             def run(self,sql):
                 if 'FROM `stores`' in sql:
-                    values=[dict(id=670000001,name='演示店',category_id=1,image='/uploads/demo-catalog-500-v1/cuisine-1.svg',notice='demo-catalog-500-v1'),dict(id=9001,name='真实店',category_id=1,image='',notice='')]
+                    values=[dict(id=670000001,name='演示\u0085店',category_id=1,image='/uploads/demo-catalog-500-v1/cuisine-1.svg',notice='demo-catalog-500-v1'),dict(id=9001,name='真实店',category_id=1,image='',notice='')]
                 elif 'FROM `goods`' in sql:
                     values=[dict(id=671000020,store_id=670000001,name='南宁老友粉',image='',description='演示菜单；配图为品类插画。'),dict(id=671000021,store_id=670000001,name='经典螺蛳粉',image='/uploads/merchant-photo.jpg',description='商户上传'),dict(id=671000022,store_id=670000001,name='虾滑拼盘',image='',description='')]
                 else:
