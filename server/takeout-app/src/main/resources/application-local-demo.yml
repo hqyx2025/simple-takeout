@@ -1,0 +1,46 @@
+# IDEA 工作目录为 server。独立密钥、数据库口令和地图配置只保存在本机。
+spring:
+  config:
+    import: file:./.idea/takeout-demo.properties
+  # 演示库已预装基础表和余额流水触发器，日常启动仅执行后续版本迁移。
+  sql:
+    init:
+      mode: never
+  datasource:
+    url: jdbc:mysql://127.0.0.1:3306/takeout_demo?useSSL=false&serverTimezone=Asia/Shanghai&characterEncoding=utf8&allowPublicKeyRetrieval=true
+    username: takeout_demo
+  data:
+    redis:
+      host: 127.0.0.1
+      port: 6379
+      database: 12
+server:
+  address: 127.0.0.1
+  port: 8087
+takeout:
+  cache:
+    key-prefix: 'takeout:local-demo:'
+  data-seed:
+    enabled: false
+  demo:
+    recharge-enabled: false
+  security:
+    rate-limit:
+      enabled: true
+  mq:
+    enabled: false
+  erp:
+    enabled: false
+  push:
+    enabled: false
+  sms:
+    provider: mock
+    expose-mock-code: true
+  payment:
+    real-enabled: false
+    mock-enabled: false
+    sandbox: false
+  upload:
+    provider: local
+    local-enabled: true
+    dir: uploads

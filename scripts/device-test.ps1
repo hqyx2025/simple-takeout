@@ -9,7 +9,7 @@
     * 模拟器必须用 -noWindow 启动（带窗口时本机会报 GLib 断言并退出）；
       启动约需 40-60 秒才会出现在 hdc list targets 中。
     * 应用访问宿主机后端用 http://10.0.2.2:8087（模拟器 NAT 别名），后端需先启动：
-      mvn -f server/pom.xml spring-boot:run
+      在 IDEA 打开 server 并运行 TakeoutApplication 本机演示。
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts/device-test.ps1            # 全流程（设备已启动时）
@@ -97,11 +97,11 @@ Write-Host ("      型号 {0} / API {1}" -f (& $hdc shell param get const.produc
 
 # ---------- 2. 后端连通性 ----------
 try {
-  $probe = Invoke-RestMethod -Uri 'http://127.0.0.1:8087/api/auth/login' -Method Post -ContentType 'application/json' `
-    -Body '{"phone":"13800138000","password":"123456"}' -TimeoutSec 5
-  Write-Host '[2/5] 后端在线（127.0.0.1:8087 可登录）' -ForegroundColor Green
+  $probe = Invoke-RestMethod -Uri 'http://127.0.0.1:8087/api/categories' -TimeoutSec 5 -MaximumRedirection 0 -ErrorAction Stop
+  if ($probe.code -ne 200) { throw '本机分类接口尚未就绪' }
+  Write-Host '[2/5] 本机后端分类接口正常（127.0.0.1:8087）' -ForegroundColor Green
 } catch {
-  Write-Host '[2/5] [WARN] 宿主机后端未响应，应用内所有接口都会失败。请先运行：mvn -f server/pom.xml spring-boot:run' -ForegroundColor Yellow
+  Write-Host '[2/5] [WARN] 本机分类接口未就绪，请检查 IDEA 的 TakeoutApplication 本机演示运行状态。' -ForegroundColor Yellow
 }
 
 # ---------- 3. 构建 ----------
@@ -146,6 +146,6 @@ if ($Launch -or -not $Dump) {
 }
 
 Write-Host ''
-Write-Host '提示：应用冷启动后停在登录页，可用一键登录按钮进入对应角色；也可用 uitest 直接点按（坐标为 1320x2232 基准）：' -ForegroundColor Gray
+Write-Host '提示：在调试包登录页连点底部版本号三次，可选择快捷登录身份；也可用 uitest 直接点按（坐标为 1320x2232 基准）：' -ForegroundColor Gray
 Write-Host '  hdc shell uitest uiInput click <x> <y>' -ForegroundColor Gray
 Write-Host "  关闭模拟器：scripts/device-test.ps1 -Stop" -ForegroundColor Gray

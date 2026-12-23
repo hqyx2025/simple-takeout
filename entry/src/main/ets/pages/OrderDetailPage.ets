@@ -8,7 +8,7 @@ import { AppButtonStyle, AppCardStyle, AppTextAreaStyle } from '../common/theme/
  */
 import { AppMotion } from '../common/theme/AppMotion'
 import { promptCompat as promptAction, routerCompat as router } from '../common/UiNavigation'
-import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS, getOrderStatusText, getOrderStatusColor } from '../common/Constants'
+import { API_CONFIG, COLORS, SPACING, FONT_SIZE, BORDER_RADIUS, getOrderStatusText, getOrderStatusColor } from '../common/Constants'
 import { Order, CartItem, DeliveryStep, RefundRecord, User, createEmptyUser } from '../model/Models'
 import { cancelOrderRemote, confirmOrderRemote, applyRefundRemote, addCartItemRemote, fetchOrderDetailRemote, getLastRemoteErrorMessage, syncCartRemote, payOrderRemote, queryPaymentRemote } from '../service/AppStorageManager'
 import { fetchOrderRefundsApi } from '../service/ApiService'
@@ -97,7 +97,9 @@ export struct OrderDetailPage {
   ]
   @State payChannel: string = 'BALANCE'
   @State balancePaymentPassword: string = ''
-  private payChannelOptions: PayChannelOption[] = [
+  private payChannelOptions: PayChannelOption[] = API_CONFIG.LOCAL_DEMO ? [
+    new PayChannelOption('BALANCE', '余额支付')
+  ] : [
     new PayChannelOption('BALANCE', '余额支付'),
     new PayChannelOption('ALIPAY', '支付宝'),
     new PayChannelOption('WECHAT', '微信支付')
@@ -275,7 +277,7 @@ export struct OrderDetailPage {
     if (remoteOrder !== null) { this.loadRefundHistory() }
     this.syncServerClock(remoteOrder)
     if (remoteOrder !== null && remoteOrder.status === 0) {
-      const storedChannel: string = remoteOrder.paymentChannel ?? ''
+      const storedChannel: string = API_CONFIG.LOCAL_DEMO ? 'BALANCE' : (remoteOrder.paymentChannel ?? '')
       this.payChannel = storedChannel === 'ALIPAY' || storedChannel === 'BALANCE'
         ? storedChannel : 'BALANCE'
       this.paymentUrl = remoteOrder.paymentUrl ?? ''
@@ -444,7 +446,7 @@ export struct OrderDetailPage {
   }
 
   private hasPendingPayment(): boolean {
-    return this.order !== null && this.order.status === 0 && this.order.paymentChannel === 'ALIPAY' &&
+    return !API_CONFIG.LOCAL_DEMO && this.order !== null && this.order.status === 0 && this.order.paymentChannel === 'ALIPAY' &&
       (this.paymentUrl !== '' || (this.order.outTradeNo ?? '') !== '')
   }
 

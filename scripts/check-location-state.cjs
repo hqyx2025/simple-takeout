@@ -36,6 +36,7 @@ async function testAddressRestore() {
     './api/AuthApi': { fetchCurrentUserApi: async () => ({id:1,role:models.UserRole.CUSTOMER,balance:0}) }
   });
   const oldAddress = { id: 9, name: '测试收件人', phone: '', address: '旧地址', detail: '', isDefault: true };
+  disk.set('apiBaseUrl', 'https://example.test');
   for (const [key, value] of Object.entries({ privacyConsent: true, authToken: 'test-session-a',
     isLoggedIn: true, user: { id: 1 }, addressList: [oldAddress], currentAddress: oldAddress,
     lastLocationPosition: { latitude: 30, longitude: 114 } })) disk.set(key, JSON.stringify(value));

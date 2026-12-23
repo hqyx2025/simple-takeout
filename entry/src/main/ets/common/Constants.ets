@@ -146,8 +146,6 @@ export class APP_CONFIG {
   static readonly VERSION: string = '1.0.0'
 }
 
-// API 地址按优先级排列：先访问云服务器，云端不可达时回退到本机 IDEA/Docker。
-// 本机地址使用 10.0.2.2，是鸿蒙模拟器访问宿主机的 NAT 别名。
 export function getMarketingTypeText(type: string): string {
   return type === 'DISCOUNT' ? '折扣' : type === 'NEW_USER' ? '新客立减' : type === 'GIFT' ? '满赠' : '其他活动'
 }
@@ -155,10 +153,11 @@ export function getMarketingTypeText(type: string): string {
 export class API_CONFIG {
   static readonly REMOTE_BASE_URL: string = 'https://hqyx.website/takeout'
   static readonly LOCAL_BASE_URL: string = 'http://10.0.2.2:8087'
-  static readonly BASE_URL: string = BuildProfile.DEBUG && BuildProfile.UI_TEST_BASE_URL.length > 0
-    ? BuildProfile.UI_TEST_BASE_URL : API_CONFIG.REMOTE_BASE_URL
-  static readonly BASE_URLS: string[] = BuildProfile.DEBUG && BuildProfile.UI_TEST_BASE_URL.length > 0
-    ? [API_CONFIG.BASE_URL, API_CONFIG.BASE_URL] : [API_CONFIG.REMOTE_BASE_URL, API_CONFIG.LOCAL_BASE_URL]
+  // 调试包只连接模拟器宿主机。设备测试可指定同一宿主机上的隔离端口。
+  static readonly LOCAL_DEMO: boolean = BuildProfile.DEBUG
+  static readonly BASE_URL: string = !BuildProfile.DEBUG ? API_CONFIG.REMOTE_BASE_URL
+    : /^http:\/\/10\.0\.2\.2:[1-9]\d{0,4}$/.test(BuildProfile.UI_TEST_BASE_URL)
+      ? BuildProfile.UI_TEST_BASE_URL : API_CONFIG.LOCAL_BASE_URL
   static readonly CONNECT_TIMEOUT: number = 2000
   static readonly TIMEOUT: number = 10000
   static readonly ENDPOINTS: Record<string, string> = {
@@ -180,12 +179,6 @@ export class API_CONFIG {
     'rankStores': '/api/rankings/stores',
     'rankGoods': '/api/rankings/goods'
   }
-}
-
-let imageBaseUrl: string = API_CONFIG.BASE_URL
-
-export function setApiImageBaseUrl(baseUrl: string): void {
-  imageBaseUrl = baseUrl
 }
 
 // 高德地图配置（申请地址：https://lbs.amap.com，创建“Web端(JS API)”类型Key）
@@ -217,9 +210,11 @@ export function merchantImageSource(image: string | undefined): ResourceStr {
     return DEFAULT_MERCHANT_IMAGE
   }
   if (url.indexOf('http://') === 0 || url.indexOf('https://') === 0) {
-    return url
+    if (!API_CONFIG.LOCAL_DEMO) { return url }
+    const path: number = url.indexOf('/uploads/')
+    return path >= 0 ? API_CONFIG.BASE_URL + url.substring(path) : DEFAULT_MERCHANT_IMAGE
   }
-  return url.startsWith('/') ? imageBaseUrl + url : url
+  return url.startsWith('/') ? API_CONFIG.BASE_URL + url : url
 }
 
 /**

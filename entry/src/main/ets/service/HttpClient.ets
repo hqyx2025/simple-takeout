@@ -7,14 +7,13 @@ import { clearDeliveryForms } from './DeliveryFormSync'
 import { rcp } from '@kit.RemoteCommunicationKit'
 import http from '@ohos.net.http'
 import fileIo from '@ohos.file.fs'
-import { API_CONFIG, setApiImageBaseUrl } from '../common/Constants'
+import { API_CONFIG } from '../common/Constants'
 import { UploadResult } from '../model/Models'
 import { logInfo, logWarn, logError } from './AppLogger'
 import { promptCompat as promptAction } from '../common/UiNavigation'
 import { clearAuthTokens, saveAuthTokens } from './TokenStorage'
 
-// 云端优先；云端连接失败时只在本次运行切换到本机 IDEA/Docker。
-let activeBaseUrl: string = API_CONFIG.BASE_URLS[0]
+const activeBaseUrl: string = API_CONFIG.BASE_URL
 let apiBasePending: Promise<string> | null = null
 let apiBaseReady: boolean = false
 
@@ -22,53 +21,14 @@ export function getApiBaseUrl(): string {
   return activeBaseUrl
 }
 
-function selectBaseUrl(baseUrl: string): void {
-  if (baseUrl === activeBaseUrl) {
-    return
-  }
-  activeBaseUrl = baseUrl
-  setApiImageBaseUrl(activeBaseUrl)
-  disposeHttpClient()
-  logInfo('Network', `后端地址切换为 ${activeBaseUrl}`)
-}
-
-/** Probe providers once at cold start so a business mutation can never be replayed to another database. */
-async function probeApiBaseUrl(): Promise<string> {
-  const candidates: string[] = [API_CONFIG.BASE_URLS[0], API_CONFIG.BASE_URLS[1]]
-  for (let i: number = 0; i < candidates.length; i++) {
-    let session: rcp.Session | null = null
-    try {
-      session = rcp.createSession({ requestConfiguration: {
-        transfer: { timeout: { connectMs: API_CONFIG.CONNECT_TIMEOUT, transferMs: API_CONFIG.CONNECT_TIMEOUT } }
-      } })
-      const probe: rcp.Request = new rcp.Request(candidates[i] + '/api/categories', 'GET' as rcp.HttpMethod)
-      probe.configuration = { transfer: { timeout: { connectMs: API_CONFIG.CONNECT_TIMEOUT, transferMs: API_CONFIG.CONNECT_TIMEOUT } } }
-      const response: rcp.Response = await session.fetch(probe)
-      if (response.statusCode >= 200 && response.statusCode < 500) {
-        selectBaseUrl(candidates[i])
-        logInfo('Network', `启动连接检测通过：${activeBaseUrl}`)
-        return activeBaseUrl
-      }
-    } catch (_) {
-      logInfo('Network', `启动连接检测失败：${candidates[i]}`)
-    } finally {
-      if (session !== null) {
-        try { session.close() } catch (_) {}
-      }
-    }
-  }
-  selectBaseUrl(API_CONFIG.BASE_URLS[0])
-  return activeBaseUrl
-}
-
+// 切换构建环境时先隔离凭证，保存完成前阻止所有业务请求。
 export function initializeApiBaseUrl(persist: (url: string) => Promise<void>): Promise<string> {
   if (apiBasePending !== null) { return apiBasePending }
   if (apiBaseReady) { return Promise.resolve(activeBaseUrl) }
-  const pending: Promise<string> = probeApiBaseUrl().then(async (url: string): Promise<string> => {
-    await persist(url)
+  const pending: Promise<string> = persist(activeBaseUrl).then((): string => {
     apiBaseReady = true
     apiBasePending = null
-    return url
+    return activeBaseUrl
   })
   apiBasePending = pending
   // Guests render without awaiting this promise; keep failed persistence blocking requests.
@@ -306,7 +266,7 @@ async function request<T>(method: string, url: string, data?: Object, showErrorT
     return result
   } catch (err) {
     logError('Http', `后端请求异常：${operation}，请检查网络和服务端状态`, err)
-    lastApiErrorMessage = '网络连接暂不可用，请检查网络后重试'
+    lastApiErrorMessage = API_CONFIG.LOCAL_DEMO ? '无法连接本机后端，请检查 IDEA 服务' : '网络连接暂不可用，请检查网络后重试'
     if (showErrorToast) {
       notifyApiError(lastApiErrorMessage)
     }
@@ -485,7 +445,7 @@ export async function uploadFile(url: string, fileUri: string, showErrorToast: b
   } catch (err) {
     if (requestEpoch !== authSessionEpoch) { return null }
     logError('Http', '后端请求异常：上传评价图片，请检查网络和服务端状态', err)
-    lastApiErrorMessage = '网络连接暂不可用，请检查网络后重试'
+    lastApiErrorMessage = API_CONFIG.LOCAL_DEMO ? '无法连接本机后端，请检查 IDEA 服务' : '网络连接暂不可用，请检查网络后重试'
     if (showErrorToast) { notifyApiError(lastApiErrorMessage) }
     return null
   } finally {

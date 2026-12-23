@@ -192,8 +192,8 @@ export async function loadAllData(): Promise<void> {
     const backendReady: Promise<string> = initializeApiBaseUrl(async (url: string): Promise<void> => {
       const previousApiBaseUrl: string = await prefs.get('apiBaseUrl', '') as string
       if (startingEpoch !== getAuthSessionEpoch() && !guest) { throw new Error('Startup session changed') }
-      if (previousApiBaseUrl !== '' && previousApiBaseUrl !== url && !guest) {
-        logWarn('Persistence', '后端数据源已切换，清除旧服务器的安全凭证')
+      if (previousApiBaseUrl !== url && !guest) {
+        logWarn('Persistence', '凭证来源未知或已切换后端，清除旧凭证')
         await clearAuthTokens()
         storedTokens = null
       }

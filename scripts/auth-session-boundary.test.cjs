@@ -158,7 +158,7 @@ test('concurrent 401 refreshes share only their own session, and an old completi
 });
 
 function persistenceRuntime(options = {}) {
-  const memory = new Map([['appContext', {}]]), disk = new Map(), calls = [];
+  const memory = new Map([['appContext', {}]]), disk = new Map([['apiBaseUrl', 'https://example.test']]), calls = [];
   const state = { epoch: 0, token: '', secure: { accessToken: 'A', refreshToken: 'RA' } };
   const prefs = { get: async (key, fallback) => disk.get(key) ?? fallback,
     put: async (key, value) => { calls.push('put:' + key); disk.set(key, value); }, delete: async key => disk.delete(key),
@@ -220,13 +220,15 @@ test('stored credentials and failed credential reads do not take the guest fast 
   }
 });
 
-test('server switch invalidates stored credentials before recording the new server', async () => {
-  const r = persistenceRuntime();
-  r.disk.set('privacyConsent', 'true'); r.disk.set('apiBaseUrl', 'https://old.test');
-  await r.api.loadAllData();
-  assert.deepEqual(r.calls, ['tokens', 'network', 'clear', 'put:apiBaseUrl']);
-  assert.equal(r.memory.get('isLoggedIn'), false);
-  assert.equal(r.state.secure, null);
+test('unknown or different origins invalidate credentials before recording the new server', async () => {
+  for (const origin of ['', 'https://old.test']) {
+    const r = persistenceRuntime();
+    r.disk.set('privacyConsent', 'true'); r.disk.set('apiBaseUrl', origin);
+    await r.api.loadAllData();
+    assert.deepEqual(r.calls, ['tokens', 'network', 'clear', 'put:apiBaseUrl']);
+    assert.equal(r.memory.get('isLoggedIn'), false);
+    assert.equal(r.state.secure, null);
+  }
 });
 
 test('verified cold-start sessions enter their own role page without loading a login route', async () => {
@@ -269,46 +271,49 @@ test('verified cold-start sessions enter their own role page without loading a l
 
 function startupTransport() {
   const names = ['activeBaseUrl', 'apiBasePending', 'apiBaseReady', 'authSessionEpoch', 'authToken', 'refreshToken',
-    'initializeApiBaseUrl', 'waitForStartupBackend', 'probeApiBaseUrl', 'selectBaseUrl', 'lastApiErrorMessage', 'request'];
+    'initializeApiBaseUrl', 'waitForStartupBackend', 'lastApiErrorMessage', 'request'];
   let source = selected('entry/src/main/ets/service/HttpClient.ets', names) + '\nexport { request };\nexport function expire() { authSessionEpoch++ }';
   if (mutation === 'startup-request-gate') source = source.replace('await apiBasePending\n      if (requestEpoch', 'if (requestEpoch');
-  const probes = [], requests = [], cloud = 'https://online.test', local = 'http://local.test';
+  const requests = [], local = 'http://10.0.2.2:8087';
   const api = evaluate(source, {}, {
-    API_CONFIG: { BASE_URLS: [cloud, local], CONNECT_TIMEOUT: 2000, TIMEOUT: 10000 }, ...logger,
-    rcp: { Request: class { constructor(url) { this.url = url; } }, createSession: () => ({
-      fetch: req => { const pending = deferred(); probes.push({ url: req.url, ...pending }); return pending.promise; }, close() {}
-    }) }, setApiImageBaseUrl() {}, disposeHttpClient() {}, getOperationName: () => 'test',
+    API_CONFIG: { BASE_URL: local, CONNECT_TIMEOUT: 2000, TIMEOUT: 10000 }, ...logger,
+    getOperationName: () => 'test',
     performRequest: async (method, url, _data, _timeout, _token, base) => { requests.push([method, base + url]); return { code: 200 }; }
   });
-  return { api, probes, requests, cloud, local };
+  return { api, requests, local };
 }
 
-test('startup transport holds requests through selection and persistence and never probes twice', async () => {
+test('debug never accepts an off-host test URL, release keeps its own origin', () => {
+  let src = selected('entry/src/main/ets/common/Constants.ets', ['API_CONFIG']);
+  if (mutation === 'demo-host') src = src.replace(': API_CONFIG.LOCAL_BASE_URL', ': API_CONFIG.REMOTE_BASE_URL');
+  const resolve = (DEBUG, UI_TEST_BASE_URL) => evaluate(src, {}, { BuildProfile: { DEBUG, UI_TEST_BASE_URL } }).API_CONFIG.BASE_URL;
+  for (const url of ['', 'https://remote.test', 'http://10.0.2.2:8087@remote.test']) {
+    assert.equal(resolve(true, url), 'http://10.0.2.2:8087');
+  }
+  assert.equal(resolve(true, 'http://10.0.2.2:18087'), 'http://10.0.2.2:18087');
+  assert.equal(resolve(false, 'http://10.0.2.2:18087'), 'https://hqyx.website/takeout');
+});
+
+test('startup holds requests until the single origin has been persisted without probing', async () => {
   const r = startupTransport(), save = deferred();
   const ready = r.api.initializeApiBaseUrl(() => save.promise);
   assert.equal(ready, r.api.initializeApiBaseUrl(() => assert.fail('unexpected second initializer')));
   const paths = ['/api/auth/login', '/api/auth/register', '/api/auth/email/code', '/api/auth/password/reset'];
   const queued = paths.map(url => r.api.request('POST', url));
   await tick(); assert.deepEqual(r.requests, [], 'requests must wait before sending');
-  r.probes[0].reject(Error('unreachable'));
-  await tick(); assert.equal(r.probes[1].url, r.local + '/api/categories');
-  r.probes[1].resolve({ statusCode: 200 });
-  await tick(); assert.deepEqual(r.requests, [], 'requests must wait for durable backend selection');
   save.resolve(); await Promise.all([ready, ...queued]);
   assert.deepEqual(r.requests, paths.map(url => ['POST', r.local + url]));
   assert.equal(await r.api.initializeApiBaseUrl(() => assert.fail('startup already initialized')), r.local);
-  assert.equal(r.probes.length, 2);
 });
 
-test('offline fallback keeps the original default and an invalidated queued request is not sent', async () => {
-  const r = startupTransport();
-  const ready = r.api.initializeApiBaseUrl(async url => { assert.equal(url, r.cloud); });
+test('an invalidated request cannot be sent while saving the local origin', async () => {
+  const r = startupTransport(), save = deferred();
+  const ready = r.api.initializeApiBaseUrl(url => { assert.equal(url, r.local); return save.promise; });
   const waiting = r.api.waitForStartupBackend();
   const queued = r.api.request('POST', '/api/auth/login');
   r.api.expire();
-  r.probes[0].reject(Error('offline'));
-  await tick(); r.probes[1].reject(Error('offline'));
-  assert.equal(await ready, r.cloud);
+  save.resolve();
+  assert.equal(await ready, r.local);
   assert.equal(await waiting, false);
   assert.equal((await queued).code, 401);
   assert.deepEqual(r.requests, []);
@@ -318,7 +323,6 @@ test('failed backend persistence stays closed to queued and later requests', asy
   const r = startupTransport();
   const ready = r.api.initializeApiBaseUrl(async () => { throw Error('disk unavailable'); });
   const queued = r.api.request('POST', '/api/auth/login', undefined, false);
-  r.probes[0].resolve({ statusCode: 200 });
   await assert.rejects(ready, /disk unavailable/);
   assert.equal((await queued).code, 500);
   assert.equal((await r.api.request('POST', '/api/auth/login', undefined, false)).code, 500);
