@@ -72,7 +72,7 @@ struct OrderListPage {
   @State expandedOrderIds: number[] = []
   @State showConfirmDialog: boolean = false
   private confirmingOrderId: number = 0
-  private ordersLoading: boolean = false
+  @State ordersLoading: boolean = false
   private lastOrdersLoadedAt: number = 0
 
   aboutToAppear() {
@@ -197,6 +197,12 @@ struct OrderListPage {
   onFilterChange(): void {
     this.lastOrdersLoadedAt = 0
     if (this.orderDataSource !== undefined && this.orderDataSource !== null && this.loggedIn) {
+      // 新分类从第一页开始，等待响应或重试期间也不能显示上个分类的订单。
+      this.pageOrders = []
+      this.currentPage = 1
+      this.totalOrders = 0
+      this.hasMoreOrders = false
+      this.refreshDataSource()
       this.refreshOrders()
     }
   }
@@ -302,7 +308,7 @@ struct OrderListPage {
             List({ space: SPACING.SM }) {
               if (this.ordersError) {
                 ListItem() {
-                  Button('订单加载失败，点击重试（保留上次数据）')
+                  Button('订单加载失败，点击重试')
                     .attributeModifier(new AppButtonStyle()).enabled(!this.ordersLoading)
                     .id('customer-order-retry')
                     .onClick(() => { this.refreshOrders(this.retryPage, this.retryAppend) })
@@ -310,8 +316,7 @@ struct OrderListPage {
               }
               if (this.filteredCount === 0 && !this.isRefreshing && !this.ordersError) {
                 ListItem() {
-                  EmptyState({ icon: $r('app.media.ui_gift'), title: '暂无订单',
-                    description: this.currentStatus === -1 ? '快去点一份美味吧' : '当前分类暂无订单，可下拉刷新' })
+                  EmptyState({ icon: $r('app.media.ui_gift'), title: '暂无订单' })
                     .height(300)
                 }
               }
@@ -320,17 +325,19 @@ struct OrderListPage {
                   this.OrderCard(order)
                 }
               }, (item: Order) => item.id.toString())
-              ListItem() {
-                Row({ space: SPACING.SM }) {
-                  Text(`已显示 ${this.pageOrders.length} / ${this.totalOrders}`)
-                    .fontSize(FONT_SIZE.XS).fontColor(COLORS.TEXT_HINT).layoutWeight(1)
-                  if (this.hasMoreOrders) {
-                    Button(this.ordersLoading ? '加载中' : '加载更多')
-                      .attributeModifier(new AppButtonStyle()).height(44).fontSize(FONT_SIZE.XS)
-                      .enabled(!this.ordersLoading).id('customer-order-load-more')
-                      .onClick(() => { this.loadMoreOrders() })
-                  }
-                }.width('100%').padding({ top: SPACING.SM, bottom: SPACING.MD })
+              if (this.filteredCount > 0) {
+                ListItem() {
+                  Row({ space: SPACING.SM }) {
+                    Text(`已显示 ${this.pageOrders.length} / ${this.totalOrders}`)
+                      .fontSize(FONT_SIZE.XS).fontColor(COLORS.TEXT_HINT).layoutWeight(1)
+                    if (this.hasMoreOrders) {
+                      Button(this.ordersLoading ? '加载中' : '加载更多')
+                        .attributeModifier(new AppButtonStyle()).height(44).fontSize(FONT_SIZE.XS)
+                        .enabled(!this.ordersLoading).id('customer-order-load-more')
+                        .onClick(() => { this.loadMoreOrders() })
+                    }
+                  }.width('100%').padding({ top: SPACING.SM, bottom: SPACING.MD })
+                }
               }
             }
             .height('100%')
@@ -371,7 +378,6 @@ struct OrderListPage {
       .attributeModifier(new AppFilterStyle(this.currentStatus === item.status))
       .animation(AppMotion.pressAnimation())
       .accessibilitySelected(this.currentStatus === item.status)
-      .enabled(!this.ordersLoading)
       .id(`order-filter-${item.status}`)
       .onClick(() => { this.selectStatus(item.status) })
   }

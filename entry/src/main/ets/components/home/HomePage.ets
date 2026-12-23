@@ -83,7 +83,7 @@ export struct HomePage {
   @State deliverableOnly: boolean = false
   private catalog: StoreItem[] = []
   private storeRows: SearchStoreDataSource = new SearchStoreDataSource()
-  private catalogScroller: Scroller = new Scroller()
+  private readonly catalogLabels: string[] = [`附近 ${DELIVERY_RANGE.NEARBY_KM} 公里`, '高分店铺', '全部店铺']
   @State homeGridColumns: number = 2
   private homeBreakpoint: BreakpointSystem = new BreakpointSystem()
   private homeActive: boolean = false
@@ -539,14 +539,8 @@ export struct HomePage {
       .translate({ y: this.isHeaderVisible || this.reduceMotion ? 0 : 8 })
       .animation({ duration: this.reduceMotion ? 0 : AppMotion.ENTER, curve: Curve.EaseOut })
 
-      Row({ space: SPACING.SM }) {
-        this.CatalogTab(`附近 ${DELIVERY_RANGE.NEARBY_KM} 公里`, 0, 'home-catalog-nearby')
-        this.CatalogTab('高分店铺', 1, 'home-catalog-top-rated')
-        this.CatalogTab('全部店铺', 2, 'home-catalog-all')
-      }.width('100%').padding({ left: SPACING.LG, right: SPACING.LG, bottom: SPACING.SM })
-
       Refresh({ refreshing: $$this.isRefreshing }) {
-        List({ scroller: this.catalogScroller }) {
+        List() {
           ListItem() {
           Column() {
             // 分类导航
@@ -750,23 +744,7 @@ export struct HomePage {
           }
           ListItem() {
             Column({ space: SPACING.SM }) {
-              Row() {
-                Text('店铺').fontSize(FONT_SIZE.XL).fontWeight(FontWeight.Bold).fontColor(HomeTheme.TEXT).layoutWeight(1)
-                Button('刷新', { type: ButtonType.Normal }).attributeModifier(new AppButtonStyle())
-                  .height(HomeTheme.TOUCH_HEIGHT).id('home-recommend-refresh')
-                  .enabled(this.loggedIn && !this.catalogLoading).onClick(() => { this.refreshStores(true) })
-              }.width('100%')
-              if (this.loggedIn && hasLocatedAddress(this.currentAddress)) {
-                Row({ space: SPACING.SM }) {
-                  Checkbox({ name: 'home-deliverable-only' }).id('home-deliverable-only')
-                    .select(this.deliverableOnly).accessibilityText('只看可配送')
-                    .onChange((checked: boolean) => {
-                      this.deliverableOnly = checked
-                      this.updateCatalog()
-                    })
-                  Text('只看可配送').fontSize(FONT_SIZE.SM).fontColor(HomeTheme.TEXT)
-                }
-              }
+              this.CatalogHeader()
               if (!this.loggedIn) {
                 Text('登录后查看店铺').fontColor(HomeTheme.MUTED).fontSize(FONT_SIZE.SM)
               } else if (this.catalogMode === 0 && !this.hasCurrentLocation()) {
@@ -814,16 +792,64 @@ export struct HomePage {
   }
 
   @Builder
-  CatalogTab(label: string, mode: number, testId: string) {
-    Button(label, { type: ButtonType.Normal }).layoutWeight(1).height(HomeTheme.TOUCH_HEIGHT)
-      .fontSize(FONT_SIZE.SM).fontColor(this.catalogMode === mode ? HomeTheme.ACCENT : HomeTheme.MUTED)
-      .backgroundColor(this.catalogMode === mode ? HomeTheme.SOFT : HomeTheme.SURFACE)
-      .id(testId).onClick(() => {
-        if (this.catalogMode !== mode) {
-          this.catalogMode = mode
-          this.updateCatalog()
+  CatalogHeader() {
+    Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.SpaceBetween, alignItems: ItemAlign.Center }) {
+      Row({ space: SPACING.XS }) {
+        Text('店铺').fontSize(FONT_SIZE.XL).fontWeight(FontWeight.Bold).fontColor(HomeTheme.TEXT)
+        if (this.loggedIn && hasLocatedAddress(this.currentAddress)) {
+          Checkbox({ name: 'home-deliverable-only' }).id('home-deliverable-only')
+            .margin({ left: SPACING.SM, right: 0 })
+            .select(this.deliverableOnly).accessibilityText('只看可配送')
+            .onChange((checked: boolean) => { this.setDeliverableOnly(checked) })
+          Text('只看可配送').fontSize(FONT_SIZE.SM).fontColor(HomeTheme.TEXT)
+            .height(HomeTheme.TOUCH_HEIGHT)
+            .onClick(() => { this.setDeliverableOnly(!this.deliverableOnly) })
         }
-        this.catalogScroller.scrollToIndex(1, false, ScrollAlign.START)
+      }
+      Row({ space: SPACING.SM }) {
+        Button({ type: ButtonType.Normal }) {
+          Row({ space: SPACING.XS }) {
+            Text(this.catalogLabels[this.catalogMode]).fontSize(FONT_SIZE.SM).fontColor(HomeTheme.ACCENT)
+            Image($r('app.media.home_chevron')).width(HomeTheme.SMALL_ICON).height(HomeTheme.SMALL_ICON)
+              .accessibilityLevel('no')
+          }
+        }
+        .attributeModifier(new AppButtonStyle()).height(HomeTheme.TOUCH_HEIGHT)
+        .padding({ left: SPACING.SM, right: SPACING.SM }).backgroundColor(HomeTheme.SOFT)
+        .id('home-catalog-selector')
+        .bindMenu(this.CatalogMenu(), { placement: Placement.BottomRight })
+        Button('刷新', { type: ButtonType.Normal }).attributeModifier(new AppButtonStyle())
+          .padding({ left: SPACING.SM, right: SPACING.SM })
+          .height(HomeTheme.TOUCH_HEIGHT).id('home-recommend-refresh')
+          .enabled(this.loggedIn && !this.catalogLoading).onClick(() => { this.refreshStores(true) })
+      }
+    }.width('100%')
+  }
+
+  private setDeliverableOnly(checked: boolean): void {
+    if (this.deliverableOnly === checked) { return }
+    this.deliverableOnly = checked
+    this.updateCatalog()
+  }
+
+  @Builder
+  CatalogMenu() {
+    Menu() {
+      this.CatalogOption(0, 'home-catalog-nearby')
+      this.CatalogOption(1, 'home-catalog-top-rated')
+      this.CatalogOption(2, 'home-catalog-all')
+    }
+  }
+
+  @Builder
+  CatalogOption(mode: number, testId: string) {
+    MenuItem({ content: this.catalogLabels[mode] })
+      .id(testId).selected(this.catalogMode === mode).selectIcon(true)
+      .contentFontColor(this.catalogMode === mode ? HomeTheme.ACCENT : HomeTheme.TEXT)
+      .onChange(() => {
+        if (this.catalogMode === mode) { return }
+        this.catalogMode = mode
+        this.updateCatalog()
       })
   }
 

@@ -18,6 +18,7 @@ function pageRuntime(name, role) {
   const text = source('pages/' + name + '.ets');
   const load = name === 'OrderListPage' ? 'refreshOrders' : 'loadOrders';
   const names = ['canApplyOrders', load, 'onPageHide', 'onPageShow'];
+  if (name === 'OrderListPage') names.push('onFilterChange', 'refreshDataSource');
   const methods = names.map(n => method(text, n)).join('\n');
   const pending = [], storage = new Map([['user', { id: 1, role }]]), state = { epoch: 1 };
   const exports = {};
@@ -25,11 +26,58 @@ function pageRuntime(name, role) {
   const code = ts.transpileModule('export class Page { ' + methods + '\n}', { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS } }).outputText;
   vm.runInNewContext(code, { exports, AppStorage: { get: k => storage.get(k) }, UserRole: { CUSTOMER: 0, MERCHANT: 1, ADMIN: 2 }, getAuthSessionEpoch: () => state.epoch, fetchUserOrdersPageApi: network, fetchMerchantOrdersPageApi: network, get: network });
   const page = new exports.Page();
-  Object.assign(page, { pageActive: true, loggedIn: true, ordersRequestVersion: 0, ordersLoading: false, loading: false, currentStatus: -1, pageOrders: [{ id: 9 }], allOrders: [{ id: 9 }], orders: [{ id: 9 }], currentPage: 2, page: 2, totalOrders: 5, total: 5, hasMoreOrders: true, hasMore: true, refreshDataSource() {}, applyFilter() {} });
+  Object.assign(page, { pageActive: true, loggedIn: true, ordersRequestVersion: 0, ordersLoading: false, loading: false, currentStatus: -1, pageOrders: [{ id: 9 }], allOrders: [{ id: 9 }], orders: [{ id: 9 }], currentPage: 2, page: 2, totalOrders: 5, total: 5, hasMoreOrders: true, hasMore: true, applyFilter() {} });
+  if (name === 'OrderListPage') {
+    page.orderDataSource = { setData(list) { this.rows = list; } };
+    page.refreshDataSource();
+  }
   return { page, pending, storage, state, load, data: name === 'OrderListPage' ? 'pageOrders' : name === 'MerchantOrdersPage' ? 'allOrders' : 'orders', admin: name === 'AdminOrderPage' };
 }
 const configs = [['OrderListPage', 0], ['MerchantOrdersPage', 1], ['AdminOrderPage', 2]];
 const result = id => ({ list: [{ id }], total: 10, page: 3, hasMore: true });
+test('OrderListPage: filter buttons accept taps while an earlier request is loading', () => {
+  const page = source('pages/OrderListPage.ets');
+  const code = ['FilterTab', 'selectStatus'].map(name => method(page, name)).join('\n');
+  const button = {
+    active: true,
+    attributeModifier() { return this; }, animation() { return this; },
+    accessibilitySelected() { return this; }, id() { return this; },
+    enabled(value) { this.active = value; return this; },
+    onClick(handler) { this.click = handler; }
+  };
+  const context = { Button: () => button, AppFilterStyle: class {}, AppMotion: { pressAnimation() {} } };
+  const instance = vm.runInNewContext(ts.transpile('new class {\n' + code + '\n}()'), context);
+  instance.currentStatus = -1;
+  instance.ordersLoading = true;
+  instance.FilterTab({ title: '待付款', status: 0 });
+  assert.equal(button.active, true);
+  button.click();
+  assert.equal(instance.currentStatus, 0);
+});
+
+test('OrderListPage: switching filters clears stale cards and a late response cannot replace an empty category', async () => {
+  const { page, pending } = pageRuntime('OrderListPage', 0);
+  assert.equal(page.filteredCount, 1);
+  page.currentStatus = 0;
+  page.onFilterChange();
+  assert.equal(page.orderDataSource.rows.length, 0);
+  assert.equal(page.hasMoreOrders, false);
+  page.currentStatus = 1;
+  page.onFilterChange();
+  pending[1]({ list: [], total: 0, page: 1, hasMore: false });
+  await new Promise(setImmediate);
+  pending[0](result(10));
+  await new Promise(setImmediate);
+  assert.equal(page.filteredCount, 0);
+  assert.equal(page.orderDataSource.rows.length, 0);
+  assert.equal(page.ordersError, false);
+  assert.equal(page.isRefreshing, false);
+  page.currentStatus = -1;
+  page.onFilterChange();
+  pending[2](result(11));
+  await new Promise(setImmediate);
+  assert.equal(page.orderDataSource.rows[0].id, 11);
+});
 for (const [name, role] of configs) {
   test(name + ': failed refresh/append preserve data, pagination and allow retry', async () => {
     for (const append of [false, true]) {
