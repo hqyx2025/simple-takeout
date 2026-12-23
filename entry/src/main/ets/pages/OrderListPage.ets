@@ -11,12 +11,12 @@ import { OrderDataSource } from '../model/OrderDataSource'
 import { getAuthSessionEpoch } from '../service/HttpClient'
 import { fetchUserOrdersPageApi } from '../service/ApiService'
 import { confirmOrderRemote, cancelOrderRemote, getLastRemoteErrorMessage } from '../service/AppStorageManager'
-import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS, getOrderStatusText, getOrderStatusColor, MODULE_COLOR, MODULE_BG } from '../common/Constants'
+import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS, getOrderStatusColor, MODULE_COLOR, MODULE_BG } from '../common/Constants'
 import { EmptyState } from '../components/EmptyState'
 import { PageHeader } from '../components/PageHeader'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { promptCompat as promptAction, routerCompat as router } from '../common/UiNavigation'
-import { canOrderAction } from '../service/OrderStatus'
+import { canOrderAction, customerOrderStatus } from '../service/OrderStatus'
 import { logInfo } from '../service/AppLogger'
 
 /** 订单筛选 Tab 数据（避免 arkts-no-untyped-obj-literals）。 */
@@ -388,8 +388,7 @@ struct OrderListPage {
       Row() {
         Text(order.storeName)
           .fontSize(FONT_SIZE.LG).fontWeight(FontWeight.Bold).fontColor(COLORS.TEXT_PRIMARY).layoutWeight(1)
-        Text((order.cancelSource ?? '') === 'MERCHANT'
-          ? '商家未能接单' : getOrderStatusText(order.status, order.escrowStatus ?? 0))
+        Text(customerOrderStatus(order))
           .fontSize(FONT_SIZE.MD).fontColor(getOrderStatusColor(order.status, order.escrowStatus ?? 0)).fontWeight(FontWeight.Bold)
       }
       Text(`订单号：${order.orderNo ?? order.id}`).fontSize(FONT_SIZE.XS).fontColor(COLORS.TEXT_HINT)
@@ -452,7 +451,7 @@ struct OrderListPage {
           Text('等待商家接单，可在订单详情取消')
             .fontSize(FONT_SIZE.SM).fontColor(COLORS.TEXT_HINT)
         } else if (order.status === 2) {
-          Text('订单已进入制作，如需处理请联系平台')
+          Text(order.readyTime ? '商家已出餐，如需处理请联系平台' : '订单已进入制作，如需处理请联系平台')
             .fontSize(FONT_SIZE.SM).fontColor(COLORS.TEXT_HINT)
         } else if (order.status === 3) {
           Text('订单已进入配送，如需处理请联系平台')

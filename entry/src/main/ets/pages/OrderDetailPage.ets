@@ -8,13 +8,13 @@ import { AppButtonStyle, AppCardStyle, AppTextAreaStyle } from '../common/theme/
  */
 import { AppMotion } from '../common/theme/AppMotion'
 import { promptCompat as promptAction, routerCompat as router } from '../common/UiNavigation'
-import { API_CONFIG, COLORS, SPACING, FONT_SIZE, BORDER_RADIUS, getOrderStatusText, getOrderStatusColor } from '../common/Constants'
+import { API_CONFIG, COLORS, SPACING, FONT_SIZE, BORDER_RADIUS, getOrderStatusColor } from '../common/Constants'
 import { Order, CartItem, DeliveryStep, RefundRecord, User, createEmptyUser } from '../model/Models'
 import { cancelOrderRemote, confirmOrderRemote, applyRefundRemote, addCartItemRemote, fetchOrderDetailRemote, getLastRemoteErrorMessage, syncCartRemote, payOrderRemote, queryPaymentRemote } from '../service/AppStorageManager'
 import { fetchOrderRefundsApi } from '../service/ApiService'
 import { EvidenceImages } from '../components/EvidenceImages'
 import { appealRefundApi, RefundEvidenceRequest } from '../service/api/AfterSalesApi'
-import { canOrderAction } from '../service/OrderStatus'
+import { appealDeadlineMs, canOrderAction, customerOrderStatus, deliveryMethod, merchantDelivery } from '../service/OrderStatus'
 import { OrderStatusTimeline } from '../components/OrderStatusTimeline'
 import { PageHeader } from '../components/PageHeader'
 import { ConfirmDialog } from '../components/ConfirmDialog'
@@ -74,6 +74,8 @@ export struct OrderDetailPage {
   @State refundImages: string[] = []
   @State refundUploading: boolean = false
   @State refundAppealId: number = 0
+  @State appealNowMs: number = Date.now()
+  private appealTimer: number = -1
   @State refundPayloadLocked: boolean = false
   @State refundReasonType: string = ''
   @State refundRecords: RefundRecord[] = []
@@ -308,6 +310,7 @@ export struct OrderDetailPage {
     this.previousKeyboardAvoidMode = this.getUIContext().getKeyboardAvoidMode()
     this.getUIContext().setKeyboardAvoidMode(KeyboardAvoidMode.RESIZE)
     this.pageActive = true
+    this.updateAppealClock()
     if (this.order !== null && (this.order.status === 4 || this.order.status === 6 || this.refundRecords.length > 0)) {
       this.refreshRefundProgress()
     }
@@ -328,6 +331,7 @@ export struct OrderDetailPage {
 
   private onAppForegroundChanged(): void {
     if (!this.appForeground) {
+      this.stopAppealClock()
       this.stopPaymentPolling()
       return
     }
@@ -337,6 +341,7 @@ export struct OrderDetailPage {
       if (this.paymentAttempted || this.hasPendingPayment()) { this.refreshPaymentStatus(false) }
     }
     if (this.pageActive && this.order !== null && (this.order.status === 4 || this.order.status === 6)) {
+      this.updateAppealClock()
       this.refreshRefundProgress()
     }
   }
@@ -360,6 +365,7 @@ export struct OrderDetailPage {
   }
 
   private pauseRefundRequests(): void {
+    this.stopAppealClock()
     this.refundHistoryVersion += 1
     this.refundOrderVersion += 1
     this.refundDialogVersion += 1
@@ -386,6 +392,27 @@ export struct OrderDetailPage {
     this.refundPayloadLocked = false
   }
 
+  private stopAppealClock(): void {
+    if (this.appealTimer >= 0) {
+      clearTimeout(this.appealTimer)
+      this.appealTimer = -1
+    }
+  }
+
+  private updateAppealClock(): void {
+    this.stopAppealClock()
+    this.appealNowMs = Date.now() + this.serverClockOffsetMs
+    if (!this.pageActive || !this.appForeground) { return }
+    let next: number = 0
+    for (const record of this.refundRecords) {
+      const deadline: number = appealDeadlineMs(record)
+      if (deadline >= this.appealNowMs && (next === 0 || deadline < next)) { next = deadline }
+    }
+    if (next > 0) {
+      this.appealTimer = setTimeout(() => { this.updateAppealClock() }, next - this.appealNowMs + 1)
+    }
+  }
+
   private async loadRefundHistory(): Promise<void> {
     if (!this.pageActive || !this.loggedIn || this.order === null) { return }
     const requestedOrderId: number = this.order.id
@@ -403,6 +430,7 @@ export struct OrderDetailPage {
       return
     }
     this.refundRecords = records.slice().sort((a: RefundRecord, b: RefundRecord) => b.id - a.id)
+    this.updateAppealClock()
     this.refundPreventsSettlement = records.some((record: RefundRecord) =>
       record.status === 'PENDING' || record.status === 'APPROVED')
     this.refundHistoryLoaded = true
@@ -489,6 +517,7 @@ export struct OrderDetailPage {
   private syncServerClock(order: Order | null): void {
     const serverNowMs: number = order?.serverNowEpochMs ?? 0
     this.serverClockOffsetMs = serverNowMs > 0 ? serverNowMs - Date.now() : getServerClockOffsetMs()
+    if (this.refundRecords.length > 0) { this.updateAppealClock() }
   }
 
   /** mm:ss 倒计时文案。 */
@@ -719,11 +748,17 @@ export struct OrderDetailPage {
     }
     const order: Order = this.order
     const steps: DeliveryStep[] = [
-      { status: 1, title: '已下单', time: order.createTime, completed: order.status >= 1 },
-      { status: 2, title: '商家接单', time: order.payTime || '', completed: order.status >= 2 },
-      { status: 3, title: '配送中', time: order.deliverTime || '', completed: order.status >= 3 },
-      { status: 4, title: '已送达', time: order.completeTime || '', completed: order.status >= 4 }
+      { status: 0, title: '已下单', time: order.createTime, completed: true },
+      { status: 1, title: '已支付', time: order.payTime || '', completed: !!order.payTime }
     ]
+    if (order.status === 5 || order.status === 6) {
+      if (!order.payTime) { steps.pop() }
+      return steps
+    }
+    steps.push({ status: 2, title: order.readyTime ? '商家已出餐' : '商家接单',
+      time: order.readyTime || '', completed: order.status >= 2 })
+    steps.push({ status: 3, title: '配送中', time: order.deliverTime || '', completed: order.status >= 3 })
+    steps.push({ status: 4, title: '已送达', time: order.completeTime || '', completed: order.status === 4 })
     return steps
   }
 
@@ -913,7 +948,12 @@ export struct OrderDetailPage {
   }
 
   private openRefundAppeal(record: RefundRecord): void {
-    if (this.order === null || record.status !== 'REJECTED' || (record.appealCount ?? 0) > 0) { return }
+    if (this.order === null || record.orderId !== this.order.id) { return }
+    if (appealDeadlineMs(record) < Date.now() + this.serverClockOffsetMs) {
+      this.updateAppealClock()
+      promptAction.showToast({ message: '当前无法申诉，请刷新退款进度' })
+      return
+    }
     if (this.refundSubmitting || this.refundUploading) { return }
     this.refundDialogVersion += 1
     this.refundReason = ''
@@ -954,6 +994,14 @@ export struct OrderDetailPage {
   // 同一弹层始终复用 key；响应丢失后重试取回原申请，失败保留原因与补充说明。
   private async submitRefund(): Promise<void> {
     if (this.order === null || this.refundSubmitting || this.refundUploading) { return }
+    if (this.refundAppealId > 0) {
+      const appeal: RefundRecord | undefined = this.refundRecords.find((item: RefundRecord) =>
+        item.id === this.refundAppealId && item.orderId === this.orderId)
+      if (appeal === undefined || appealDeadlineMs(appeal) < Date.now() + this.serverClockOffsetMs) {
+        this.refundSubmitError = '申诉已过期或状态已变化，请关闭后刷新退款进度'
+        return
+      }
+    }
     if (this.refundAppealId === 0 && !this.canDispatchOrder('REFUND', this.order.status === 4 && (this.order.escrowStatus ?? 0) === 0 && this.order.reviewed === 0)) { return }
     const amount: number = Number(this.refundAmount)
     const remaining: number = this.order.capabilities?.refundRemaining ?? this.order.payAmount
@@ -1039,7 +1087,7 @@ export struct OrderDetailPage {
       }
       ForEach(this.refundRecords, (record: RefundRecord) => {
         this.RefundRecordContent(record)
-      }, (record: RefundRecord) => `${record.id}-${record.status}-${record.processTime ?? ''}-${record.rejectReason ?? ''}`)
+      }, (record: RefundRecord) => `${record.id}-${record.status}-${record.processTime ?? ''}-${record.rejectReason ?? ''}-${record.appealCount ?? 0}-${appealDeadlineMs(record) >= this.appealNowMs}`)
     }.attributeModifier(new AppCardStyle()).width('100%').padding(SPACING.LG).id('order-refund-progress')
   }
 
@@ -1074,9 +1122,11 @@ export struct OrderDetailPage {
       if (record.status === 'REJECTED') {
         Text(`拒绝原因：${(record.rejectReason ?? '').trim() === '' ? '未提供说明' : record.rejectReason ?? ''}`)
           .width('100%').fontSize(FONT_SIZE.MD).fontColor(COLORS.ERROR).id(`order-refund-reject-reason-${record.id}`)
-        if ((record.appealCount ?? 0) === 0) {
+        if (appealDeadlineMs(record) >= this.appealNowMs) {
           Button('申诉一次').attributeModifier(new AppButtonStyle()).height(44)
             .id(`order-refund-appeal-${record.id}`).onClick(() => { this.openRefundAppeal(record) })
+        } else if (appealDeadlineMs(record) > 0) {
+          Text('已超过驳回后48小时申诉期').fontSize(FONT_SIZE.SM).fontColor(COLORS.TEXT_HINT)
         }
       } else if (record.status === 'PENDING') {
         Text('审核结果会显示在这里，可刷新进度查看更新。').width('100%')
@@ -1125,7 +1175,7 @@ export struct OrderDetailPage {
               inputType: InputType.NUMBER_DECIMAL,
               isEnabled: this.refundAppealId === 0 && !this.refundSubmitting && !this.refundPayloadLocked,
               fieldId: 'order-refund-amount',
-              onChange: (value: string) => { this.refundAmount = value },
+              onChange: (value: string) => { this.refundAmount = value; this.refundSubmitError = '' },
               required: true })
             EvidenceImages({ images: $refundImages, uploading: $refundUploading, disabled: this.refundSubmitting || this.refundPayloadLocked, contextVersion: (): number => this.refundDialogVersion })
             Text('退款原因（请选择一项）').fontSize(FONT_SIZE.MD).fontWeight(FontWeight.Medium)
@@ -1204,8 +1254,7 @@ export struct OrderDetailPage {
   StatusCard() {
     Column({ space: SPACING.MD }) {
       Row() {
-        Text((this.order!.cancelSource ?? '') === 'MERCHANT'
-          ? '商家未能接单' : getOrderStatusText(this.order!.status, this.order!.escrowStatus ?? 0))
+        Text(customerOrderStatus(this.order!))
           .fontSize(FONT_SIZE.BIG_TITLE)
           .fontWeight(FontWeight.Bold)
           .fontColor(getOrderStatusColor(this.order!.status, this.order!.escrowStatus ?? 0))
@@ -1224,18 +1273,6 @@ export struct OrderDetailPage {
         }
         .width('100%').padding(SPACING.MD).backgroundColor(COLORS.BG_PRIMARY)
         .borderRadius(BORDER_RADIUS.MD).id('order-merchant-reject-reason')
-      }
-
-      if (this.order!.status === 2) {
-        Text('商家正在制作餐品，请留意后续配送状态')
-          .fontSize(FONT_SIZE.SM)
-          .fontColor(COLORS.TEXT_SECONDARY)
-          .width('100%')
-      } else if (this.order!.status === 3) {
-        Text('配送中，暂无法准确预计送达时间')
-          .fontSize(FONT_SIZE.SM)
-          .fontColor(COLORS.TEXT_SECONDARY)
-          .width('100%')
       }
 
       // 待付款：支付倒计时提示（超时由后端自动取消）
@@ -1261,36 +1298,10 @@ export struct OrderDetailPage {
         OrderStatusTimeline({ steps: this.getDeliverySteps() })
       }
 
-      // 配送中：仅展示服务端确认的真实阶段，不模拟位置或预计时间。
-      if (this.order!.status === 3) {
-        this.DeliveryStatusNotice()
-      }
     }
       .attributeModifier(new AppCardStyle())
     .width('100%')
     .padding(SPACING.LG)
-  }
-
-  @Builder
-  DeliveryStatusNotice() {
-    Column({ space: SPACING.SM }) {
-      Row() {
-        Image($r('app.media.login_rider')).width(18).height(18).objectFit(ImageFit.Contain)
-        Text(' 骑手配送中')
-          .fontSize(FONT_SIZE.MD)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(COLORS.PRIMARY)
-      }
-      .width('100%')
-      Text('配送状态由骑手实际操作更新，暂无法准确预计送达时间')
-        .fontSize(FONT_SIZE.SM)
-        .fontColor(COLORS.TEXT_SECONDARY)
-        .width('100%')
-    }
-    .width('100%')
-    .padding(SPACING.LG)
-    .backgroundColor(COLORS.WARM_BG)
-    .borderRadius(BORDER_RADIUS.LG)
   }
 
   @Builder
@@ -1383,20 +1394,11 @@ export struct OrderDetailPage {
       .width('100%')
 
       Row() {
-        if (this.order!.deliveryType !== 'PICKUP') {
-          Image($r('app.media.login_rider')).width(18).height(18).objectFit(ImageFit.Contain)
-        }
-        Text(this.order!.deliveryType === 'PICKUP' ? '取餐方式' : '配送骑手')
+        Text(this.order!.deliveryType === 'PICKUP' ? '取餐方式' : '配送方式')
           .fontSize(FONT_SIZE.MD)
           .fontColor(COLORS.TEXT_SECONDARY)
           .margin({ left: SPACING.SM })
-        if (this.order!.deliveryType === 'PICKUP') {
-          Text('到店自取，无需骑手配送')
-            .fontSize(FONT_SIZE.MD)
-            .fontColor(COLORS.TEXT_SECONDARY)
-            .layoutWeight(1)
-            .margin({ left: SPACING.SM })
-        } else if (this.order!.riderName !== undefined && this.order!.riderName !== '') {
+        if (this.order!.deliveryType !== 'PICKUP' && !merchantDelivery(this.order!) && (this.order!.riderName ?? '') !== '') {
           Text(`${this.order!.riderName} ${this.order!.riderPhone ?? ''}`)
             .fontSize(FONT_SIZE.MD)
             .fontColor(COLORS.PRIMARY)
@@ -1404,7 +1406,7 @@ export struct OrderDetailPage {
             .layoutWeight(1)
             .margin({ left: SPACING.SM })
         } else {
-          Text(this.order!.status === 0 ? '支付后等待接单' : this.order!.status <= 3 ? '待骑手接单' : '未分配骑手')
+          Text(deliveryMethod(this.order!))
             .fontSize(FONT_SIZE.MD)
             .fontColor(COLORS.TEXT_HINT)
             .layoutWeight(1)
@@ -1583,6 +1585,13 @@ export struct OrderDetailPage {
             required: true }).margin({ bottom: SPACING.MD })
         }
       }
+      if (this.order!.status === 4) {
+        if ((this.order!.escrowStatus ?? 0) === 0 && this.order!.reviewed === 0) {
+          Text('确认收货后可评价商品').fontSize(FONT_SIZE.SM).fontColor(COLORS.TEXT_HINT)
+        } else if (this.order!.reviewed === 1) {
+          Text('已评价商品').fontSize(FONT_SIZE.SM).fontColor(COLORS.SUCCESS)
+        }
+      }
       Row({ space: SPACING.MD }) {
         // 待付款：取消订单（未支付，仅释放库存与优惠券）
         if (this.order!.status === 0) {
@@ -1625,7 +1634,7 @@ export struct OrderDetailPage {
 
         if (this.order!.status === 2 || this.order!.status === 3) {
           Text(this.order!.status === 2
-            ? '订单已进入制作，如需处理请联系平台'
+            ? this.order!.readyTime ? '商家已出餐，如需处理请联系平台' : '订单已进入制作，如需处理请联系平台'
             : '订单已进入配送，如需处理请联系平台')
             .layoutWeight(1)
             .fontSize(FONT_SIZE.SM)
@@ -1703,10 +1712,6 @@ export struct OrderDetailPage {
                   promptAction.showToast({ message: '订单中没有可评价的商品' })
                 }
               })
-          } else if ((this.order!.escrowStatus ?? 0) === 0 && this.order!.reviewed === 0) {
-            Text('确认收货后可评价商品').fontSize(FONT_SIZE.SM).fontColor(COLORS.TEXT_HINT)
-          } else if (this.order!.reviewed === 1) {
-            Text('已评价商品').fontSize(FONT_SIZE.SM).fontColor(COLORS.SUCCESS)
           }
         }
       }

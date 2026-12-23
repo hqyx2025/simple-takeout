@@ -72,6 +72,14 @@ export struct RiderOrderPoolPage {
     try {
       const rider: Rider | null = await fetchRiderProfileRemote(false)
       if (!this.canApplyResponse(requestVersion, epoch)) { return false }
+      if (rider !== null && rider.online !== 1) {
+        this.rider = rider
+        this.orders = []
+        this.orderDataSource.setData(this.orders)
+        this.hasMore = false
+        this.nextAfterId = 0
+        return true
+      }
       const result: RiderPoolSlice | null = await fetchRiderPoolSliceResultApi(0, 30, false)
       if (!this.canApplyResponse(requestVersion, epoch)) {
         return false
@@ -219,7 +227,7 @@ export struct RiderOrderPoolPage {
     Column() {
       PageHeader({ title: '抢单大厅', backText: '‹ 返回', backId: 'rider-pool-back', titleColor: COLORS.TEXT_PRIMARY, headerBgColor: COLORS.BG_PRIMARY, actionLabel: '刷新', actionEnabled: !this.loading && this.grabbingOrderId === 0, onAction: () => { this.loadPool() }, onBack: () => { router.back() } })
 
-      if (this.rangeText() !== '') {
+      if (this.rider?.online === 1 && this.rangeText() !== '') {
         Text(this.rangeText())
           .fontSize(FONT_SIZE.XS)
           .fontColor(this.needsLocation() ? COLORS.ERROR : COLORS.TEXT_SECONDARY)
@@ -237,6 +245,10 @@ export struct RiderOrderPoolPage {
         }.layoutWeight(1).justifyContent(FlexAlign.Center).alignItems(HorizontalAlign.Center)
       } else if (this.loadFailed && this.orders.length === 0) {
         RemoteState({ failed: true, retryId: 'rider-pool-retry', onRetry: () => { this.loadPool() } })
+      } else if (this.rider !== null && this.rider.online !== 1) {
+        Button('返回骑手中心上线').attributeModifier(new AppButtonStyle())
+          .id('rider-pool-offline').margin({ top: SPACING.LG })
+          .onClick(() => { router.back() })
       } else if (this.orders.length === 0) {
         Column({ space: SPACING.SM }) {
           Image($r('app.media.login_rider')).width(60).height(60).objectFit(ImageFit.Contain).margin({ top: 40 })

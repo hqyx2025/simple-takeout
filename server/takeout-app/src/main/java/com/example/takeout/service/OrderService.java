@@ -1292,7 +1292,7 @@ public class OrderService {
         int current = Math.max(1, page);
         int size = Math.clamp(pageSize, 1, 100);
         Rider rider = riderDao.findById(riderId).orElse(null);
-        if (rider == null || rider.status() != 1 || !rider.hasLocation()) {
+        if (rider == null || rider.status() != 1 || rider.online() != 1 || !rider.hasLocation()) {
             return new OrderPage(List.of(), 0, current, size, false);
         }
         int radius = rider.deliveryRadius();
@@ -1308,7 +1308,7 @@ public class OrderService {
         if (afterId < 0) { throw new BizException("订单列表位置无效，请刷新后重试"); }
         int size = Math.clamp(pageSize, 1, 100);
         Rider rider = riderDao.findById(riderId).orElse(null);
-        if (rider == null || rider.status() != 1 || !rider.hasLocation()) {
+        if (rider == null || rider.status() != 1 || rider.online() != 1 || !rider.hasLocation()) {
             return new RiderPoolSlice(List.of(), false, 0);
         }
         int radius = rider.deliveryRadius();
@@ -1361,6 +1361,9 @@ public class OrderService {
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public Order.OrderView riderGrab(long riderId, long orderId) {
         Rider rider = requireActiveRider(riderId);
+        if (rider.online() != 1) {
+            throw new BizException("请先上线后再接单");
+        }
         Order order = requireOrder(orderId);
         // 抢单也要过半径判定：否则用订单 id 直接调用接口就能绕开派单范围
         if (!riderCanServe(rider, order.storeId())) {

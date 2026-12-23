@@ -97,7 +97,7 @@ export async function checkUsernameAvailableApi(username: string): Promise<boole
 export async function requestEmailCodeApi(phone: string, email: string, purpose: string, username: string = '', captchaId: string = '', captchaCode: string = ''): Promise<EmailCodeResult> {
   const request: EmailCodeRequest = { phone: phone, email: email, purpose: purpose, username: username, captchaId: captchaId, captchaCode: captchaCode }
   const response: ApiResponse<EmailCodeApiResult> = await post<EmailCodeApiResult>(
-    '/api/auth/email-code', request, false)
+    '/api/auth/email-code', request, false, 35000)
   const result: EmailCodeResult = { success: response.code === 200, message: response.message ?? '' }
   if (response.code === 200 && response.data !== null && response.data !== undefined
     && response.data.mock === true && typeof response.data.code === 'string') {

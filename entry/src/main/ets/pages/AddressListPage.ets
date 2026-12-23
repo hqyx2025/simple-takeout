@@ -327,9 +327,10 @@ export struct AddressListPage {
               .width('100%')
 
             LocationSearchField({ value: this.formData.address, fieldId: 'address-map-address',
+              savedPlaces: this.savedLocations(),
               onChange: (value: string) => { this.changeMapAddress(value) },
               onSelect: (place: AddressSearchResult) => {
-                this.changeMapAddress(place.district + ' ' + place.address + ' ' + place.name)
+                this.changeMapAddress((place.district + ' ' + place.address + ' ' + place.name).trim())
                 this.formData.latitude = place.latitude; this.formData.longitude = place.longitude
                 this.selectTag(this.formData.tag)
               } })
@@ -508,6 +509,21 @@ export struct AddressListPage {
     form.tag = tag
     form.isDefault = this.formData.isDefault
     this.formData = form
+  }
+
+  private savedLocations(): AddressSearchResult[] {
+    const places: AddressSearchResult[] = []
+    for (const item of this.addressList) {
+      const name: string = item.address.trim()
+      if (!name || item.latitude === undefined || item.longitude === undefined ||
+        !Number.isFinite(item.latitude) || !Number.isFinite(item.longitude) ||
+        Math.abs(item.latitude) > 90 || Math.abs(item.longitude) > 180 ||
+        (item.latitude === 0 && item.longitude === 0)) { continue }
+      if (places.some((p: AddressSearchResult) => p.name === name && p.latitude === item.latitude &&
+        p.longitude === item.longitude)) { continue }
+      places.push({ name: name, district: '', address: '', latitude: item.latitude, longitude: item.longitude })
+    }
+    return places
   }
 
   private hasFormCoordinates(): boolean {

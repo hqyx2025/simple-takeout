@@ -1,4 +1,4 @@
-import { OrderActionSource, UserRole } from '../model/Models'
+import { Order, OrderActionSource, RefundRecord, UserRole } from '../model/Models'
 
 export interface OrderDisplayState {
   code: string
@@ -28,6 +28,38 @@ export function refundDisplayText(status: string): string {
   if (status === 'REFUNDED') { return '已退款' }
   if (status === 'REJECTED') { return '已驳回' }
   return '状态待更新'
+}
+
+/** 履约方式取下单快照，未分配骑手不能推断为商家配送。 */
+export function merchantDelivery(order: Order): boolean {
+  return order.deliveryType !== 'PICKUP' && order.capabilities?.fulfillmentMode === 'MERCHANT'
+}
+
+export function customerOrderStatus(order: Order): string {
+  if (order.cancelSource === 'MERCHANT') { return '商家未能接单' }
+  if (order.escrowStatus !== 2 && order.deliveryType !== 'PICKUP') {
+    if (order.status === 2 && order.readyTime) {
+      return merchantDelivery(order) ? '待商家配送' : order.riderName ? '待骑手取餐' : '待骑手接单'
+    }
+    if (order.status === 3) { return merchantDelivery(order) ? '商家配送中' : '骑手配送中' }
+  }
+  return orderDisplayState(order.status, order.escrowStatus ?? 0).label
+}
+
+export function deliveryMethod(order: Order): string {
+  if (order.deliveryType === 'PICKUP') { return '到店自取' }
+  if (merchantDelivery(order)) { return '商家配送' }
+  if (order.status === 0) { return '支付后等待接单' }
+  return '骑手配送'
+}
+
+/** 服务端处理时间使用北京时间。申诉期限从驳回起算，与送达后的退款申请期限独立。 */
+export function appealDeadlineMs(record: RefundRecord): number {
+  if (record.status !== 'REJECTED' || (record.appealCount ?? 0) !== 0) { return 0 }
+  const time: string = record.processTime ?? ''
+  if (!/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(time)) { return 0 }
+  const processed: number = Date.parse(time.replace(' ', 'T') + '+08:00')
+  return Number.isFinite(processed) ? processed + 48 * 60 * 60 * 1000 : 0
 }
 
 export function canOrderAction(order: OrderActionSource, action: string, legacy: boolean): boolean {

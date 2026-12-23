@@ -8,7 +8,10 @@ const ts = require(path.join(process.env.DEVECO_HOME || 'C:/Program Files/Huawei
 // Execute the production functions with controllable network completion.
 const source = fs.readFileSync(path.join(__dirname, '../entry/src/main/ets/service/AppStorageManager.ets'), 'utf8');
 const names = ['updateUserProfileRemote', 'updateUserAvatarRemote', 'syncCurrentUserFromServer', 'syncFavoritesRemote', 'syncAddressesRemote', 'updateStoredOrder'];
-const functions = names.map(name => {
+const guardStart = source.indexOf('function isAddressSessionCurrent(');
+assert.ok(guardStart >= 0);
+const addressGuard = source.slice(guardStart, source.indexOf('\n}', guardStart) + 2);
+const functions = addressGuard + '\n' + names.map(name => {
   const start = source.indexOf(`${name === 'updateStoredOrder' ? '' : 'export '}async function ${name}(`);
   assert.ok(start >= 0, name);
   return source.slice(start, source.indexOf('\n}', start) + 2).replace(/^async function/, 'export async function');

@@ -54,6 +54,13 @@ spring:
                 - name: RequestSize
                   args:
                     maxSize: 256KB
+            # SMTP 需等待投递响应，单独设置验证码路由的超时（毫秒）。
+            - id: takeout-verification-mail
+              uri: ${TAKEOUT_APP_URI:http://127.0.0.1:9100}
+              predicates:
+                - Path=/api/auth/email-code,/api/auth/sms-code
+              metadata:
+                response-timeout: 30000
             # 全部 API 路由到后端应用（Phase 2 只有一个后端；Phase 3 起按域细分）
             - id: takeout-app-api
               uri: ${TAKEOUT_APP_URI:http://127.0.0.1:9100}

@@ -1,3 +1,4 @@
+import { getAuthToken } from '../service/HttpClient'
 
 /**
  * 主页面 - 简单外卖App
@@ -197,7 +198,8 @@ struct Index {
     if (!(AppStorage.get<boolean>('privacyConsent') || false)) {
       return
     }
-    if (isLoggedIn()) {
+    if (isLoggedIn() && pageUser !== undefined && pageUser.id > 0 && pageUser.role === UserRole.CUSTOMER &&
+      getAuthToken() !== '') {
       const now: number = Date.now()
       if (now - this.lastHomeRefreshAt < 5000) {
         return

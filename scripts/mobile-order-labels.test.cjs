@@ -17,8 +17,56 @@ function load(code, context = {}) {
 }
 const constants = source('common/Constants.ets');
 const UserRole = { CUSTOMER: 0, MERCHANT: 1, ADMIN: 2, RIDER: 3 };
-const { orderDisplayState } = load(source('service/OrderStatus.ets').replace(/^import .*$/gm, ''), { UserRole });
+const { orderDisplayState, customerOrderStatus, deliveryMethod, appealDeadlineMs } =
+  load(source('service/OrderStatus.ets').replace(/^import .*$/gm, ''), { UserRole });
 const { getOrderStatusText } = load(constants.slice(constants.indexOf('export function getOrderStatusText('), constants.indexOf('// 订单状态颜色')), { orderDisplayState });
+
+test('student status follows the order fulfillment snapshot, even with no rider assigned', () => {
+  const ready = { status: 2, readyTime: '2026-12-19 10:00:00', deliveryType: 'DELIVERY' };
+  const merchant = { ...ready, capabilities: { fulfillmentMode: 'MERCHANT' } };
+  assert.equal(customerOrderStatus({ ...merchant, readyTime: '' }), '制作中');
+  assert.equal(customerOrderStatus(merchant), '待商家配送');
+  assert.equal(customerOrderStatus({ ...merchant, status: 3 }), '商家配送中');
+  assert.equal(deliveryMethod({ ...merchant, status: 4 }), '商家配送');
+  assert.equal(customerOrderStatus(ready), '待骑手接单');
+  assert.equal(customerOrderStatus({ ...ready, riderName: '小李' }), '待骑手取餐');
+  assert.equal(customerOrderStatus({ ...ready, status: 3 }), '骑手配送中');
+  assert.equal(deliveryMethod({ ...merchant, deliveryType: 'PICKUP' }), '到店自取');
+  assert.equal(customerOrderStatus({ ...merchant, status: 6, escrowStatus: 2 }), '已退款');
+});
+
+test('appeal expires 48 hours after rejection on the server clock, including an open form', async () => {
+  const rejected = { id: 11, orderId: 7, status: 'REJECTED', processTime: '2026-12-19 09:00:00', amount: 1 };
+  const deadline = Date.UTC(2026, 11, 21, 1);
+  assert.equal(appealDeadlineMs(rejected), deadline);
+  for (const change of [{ appealCount: 1 }, { processTime: '' }, { processTime: 'invalid' }, { status: 'PENDING' }]) {
+    assert.equal(appealDeadlineMs({ ...rejected, ...change }), 0);
+  }
+  let now = deadline - 1000, fire, scheduled, sent = 0;
+  const detail = source('pages/OrderDetailPage.ets');
+  const methods = ['updateAppealClock', 'stopAppealClock', 'openRefundAppeal', 'submitRefund'];
+  const { Page } = load('export class Page {' + methods.map(n => method(detail, n)).join('\n') + '}', {
+    Date: { now: () => now - 5000 }, appealDeadlineMs, promptAction: { showToast() {} },
+    setTimeout(callback, ms) { fire = callback; scheduled = ms; return 1; }, clearTimeout() {},
+    getAuthSessionEpoch: () => 1, appealRefundApi: async () => { sent++; }
+  });
+  const page = Object.assign(new Page(), { pageActive: true, appForeground: true, loggedIn: true,
+    serverClockOffsetMs: 5000, orderId: 7, order: { id: 7 }, refundRecords: [rejected], refundDialogVersion: 0 });
+  page.updateAppealClock();
+  assert.equal(scheduled, 1001);
+  page.openRefundAppeal(rejected);
+  assert.equal(page.showRefundDialog, true);
+  page.refundReason = '补充说明';
+  now = deadline + 1;
+  fire();
+  assert.ok(page.appealNowMs > deadline);
+  await page.submitRefund();
+  assert.equal(sent, 0);
+  assert.match(page.refundSubmitError, /过期/);
+  page.showRefundDialog = false;
+  page.openRefundAppeal(rejected);
+  assert.equal(page.showRefundDialog, false);
+});
 
 test('merchant progress distinguishes preparation, dispatch modes and assigned riders without hiding refund state', () => {
   const { Page } = load('export class Page {' + method(source('pages/MerchantOrdersPage.ets'), 'orderStatusText') + '}', { getOrderStatusText, orderDisplayState, UserRole });

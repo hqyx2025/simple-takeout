@@ -414,3 +414,12 @@ test('replaying a paid cancelled or refunded order reports its actual state with
     assert.equal(r.navigations.at(-1).url, 'pages/OrderDetailPage');
   }
 });
+
+test('checkout uses refreshed shop fees for restored and stale catalogue entries', () => {
+  const { page } = checkoutPage();
+  page.deliveryStores = [{ id: 1, deliveryFee: 2 }, { id: 3, deliveryFee: 4 }];
+  page.checkoutStoreIds = [1, 2, 3];
+  assert.equal(page.getStoreDeliveryFee(1), 2);
+  assert.equal(page.getStoreDeliveryFee(3), 4);
+  assert.equal(page.getDeliveryFee(), 9);
+});

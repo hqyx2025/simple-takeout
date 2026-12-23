@@ -60,7 +60,7 @@ export struct OrderStatusTimeline {
         }
         .width('100%')
         .alignItems(VerticalAlign.Top)
-      }, (step: DeliveryStep) => step.status.toString())
+      }, (step: DeliveryStep) => `${step.status}-${step.title}-${step.time}-${step.completed}`)
     }
     .width('100%')
     .padding({ left: SPACING.LG, right: SPACING.LG, top: SPACING.MD })

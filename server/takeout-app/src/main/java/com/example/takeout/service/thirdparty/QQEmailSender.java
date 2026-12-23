@@ -48,6 +48,8 @@ public class QQEmailSender implements SmsSender {
         this.authCode = authCode;
         this.fromName = blank(fromName) ? "简单外卖" : fromName.trim();
         Properties properties = new Properties();
+        // Use the configured sender when Jakarta Mail creates a Message-ID.
+        properties.put("mail.from", this.username);
         properties.put("mail.smtp.host", host.trim());
         properties.put("mail.smtp.port", Integer.toString(port));
         properties.put("mail.smtp.auth", "true");

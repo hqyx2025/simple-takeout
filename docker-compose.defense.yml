@@ -1,0 +1,101 @@
+# 由 python scripts/defense-demo.py up 启动，仅网关绑定本机回环端口。
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: takeout
+      MYSQL_USER: defense
+      MYSQL_PASSWORD: ${DEFENSE_DB:?}
+      MYSQL_ROOT_PASSWORD: ${DEFENSE_ROOT:?}
+      TZ: Asia/Shanghai
+    command: ['--log-bin-trust-function-creators=1']
+    volumes: [db:/var/lib/mysql]
+    healthcheck:
+      test: ['CMD-SHELL', 'MYSQL_PWD="$$MYSQL_PASSWORD" mysql -h127.0.0.1 -u defense takeout -e "SELECT 1"']
+      interval: 3s
+      retries: 45
+  redis:
+    image: redis:7-alpine
+    command: ['redis-server', '--save', '', '--appendonly', 'no']
+  rocketmq-namesrv:
+    image: apache/rocketmq:5.5.0
+    command: [sh, mqnamesrv]
+    environment:
+      JAVA_OPT_EXT: -Xms128m -Xmx128m -Xmn64m
+  rocketmq-store-init:
+    image: apache/rocketmq:5.5.0
+    user: '0:0'
+    command: [sh, -ec, 'chown rocketmq:rocketmq /home/rocketmq/store']
+    volumes: [mq:/home/rocketmq/store]
+  rocketmq-broker:
+    image: apache/rocketmq:5.5.0
+    depends_on:
+      rocketmq-namesrv: {condition: service_started}
+      rocketmq-store-init: {condition: service_completed_successfully}
+    command: [sh, mqbroker, -c, /home/rocketmq/broker.conf]
+    environment:
+      JAVA_OPT_EXT: -Xms256m -Xmx256m -Xmn128m -XX:MaxDirectMemorySize=256m
+    volumes:
+      - ./server/docker/rocketmq-broker.conf:/home/rocketmq/broker.conf:ro
+      - mq:/home/rocketmq/store
+    healthcheck:
+      test: ['CMD-SHELL', "bash -c 'echo > /dev/tcp/127.0.0.1/10911'"]
+      interval: 3s
+      retries: 40
+  rocketmq-init:
+    image: apache/rocketmq:5.5.0
+    depends_on:
+      rocketmq-broker: {condition: service_healthy}
+    environment:
+      JAVA_OPT_EXT: -Xms64m -Xmx128m
+    volumes:
+      - ./server/docker/rocketmq-init.sh:/home/rocketmq/init.sh:ro
+    command: [sh, /home/rocketmq/init.sh]
+  app:
+    image: eclipse-temurin:25-jre
+    depends_on:
+      mysql: {condition: service_healthy}
+      redis: {condition: service_started}
+      rocketmq-init: {condition: service_completed_successfully}
+    working_dir: /app
+    command: [java, -Xmx512m, -Duser.timezone=Asia/Shanghai, -jar, app.jar]
+    volumes:
+      - ${DEFENSE_JARS:?}/takeout-app/target/takeout-app-1.0.0.jar:/app/app.jar:ro
+      - uploads:/app/uploads
+    environment:
+      SPRING_PROFILES_ACTIVE: develop
+      TAKEOUT_DB_HOST: mysql
+      TAKEOUT_DB_PORT: 3306
+      TAKEOUT_DB_USERNAME: defense
+      TAKEOUT_DB_PASSWORD: ${DEFENSE_DB:?}
+      TAKEOUT_REDIS_HOST: redis
+      TAKEOUT_REDIS_PORT: 6379
+      TAKEOUT_ROCKETMQ_NAMESRV_ADDR: rocketmq-namesrv:9876
+      TAKEOUT_DATA_SEED_ENABLED: 'true'
+      TAKEOUT_DEMO_ADMIN_PASSWORD: ${DEFENSE_ADMIN:?}
+      TAKEOUT_SNOWFLAKE_WORKER_ID: 1
+      TAKEOUT_PAYMENT_SANDBOX: 'false'
+      TAKEOUT_SMS_PROVIDER: qq-email
+      TAKEOUT_QQ_SMTP_USERNAME: ${TAKEOUT_QQ_SMTP_USERNAME:-}
+      TAKEOUT_QQ_SMTP_AUTH_CODE: ${TAKEOUT_QQ_SMTP_AUTH_CODE:-}
+      TAKEOUT_AMAP_REST_KEY: ${TAKEOUT_AMAP_REST_KEY:-}
+      TAKEOUT_AMAP_SECURITY_CODE: ${TAKEOUT_AMAP_SECURITY_CODE:-}
+      TAKEOUT_JWT_SECRET: ${DEFENSE_JWT:?}
+      TAKEOUT_VERIFICATION_HMAC_SECRET: ${DEFENSE_VERIFICATION:?}
+      TAKEOUT_ASSISTANT_ENCRYPTION_SECRET: ${DEFENSE_ASSISTANT:?}
+      TAKEOUT_WALLET_ENCRYPTION_SECRET: ${DEFENSE_WALLET:?}
+      TAKEOUT_PERSONAL_DATA_ENCRYPTION_SECRET: ${DEFENSE_PERSONAL:?}
+      TAKEOUT_PERSONAL_DATA_INDEX_SECRET: ${DEFENSE_INDEX:?}
+  gateway:
+    image: eclipse-temurin:25-jre
+    depends_on: [app]
+    command: [java, -Xmx192m, -Duser.timezone=Asia/Shanghai, -jar, /gateway.jar]
+    volumes:
+      - ${DEFENSE_JARS:?}/takeout-gateway/target/takeout-gateway-1.0.0.jar:/gateway.jar:ro
+    environment:
+      TAKEOUT_APP_URI: http://app:8087
+    ports: ['127.0.0.1:${DEFENSE_PORT:?}:8087']
+volumes:
+  db:
+  mq:
+  uploads:

@@ -3,7 +3,7 @@ import { AppButtonStyle, AppRefreshStyle } from '../../common/theme/AppTheme'
  * 主页面 - 简单外卖App
  * 包含：搜索栏、分类导航、店铺列表、店铺详情、购物车、订单列表、个人中心、底部Tab导航
  */
-import { User, UserRole, createEmptyUser } from '../../model/Models'
+import { User, UserRole, createEmptyUser, Coupon, OrderPageData } from '../../model/Models'
 import { isLoggedIn, logout, getLastRemoteErrorMessage, syncCurrentUserFromServer } from '../../service/AppStorageManager'
 
 import { FloatingTabBarTheme } from '../../common/theme/FloatingTabBarTheme'
@@ -13,7 +13,9 @@ import { promptCompat as promptAction, routerCompat as router } from '../../comm
 import { HomeTheme } from '../../common/theme/HomeTheme'
 
 import { AppMotion } from '../../common/theme/AppMotion'
-import { getApiBaseUrl } from '../../service/HttpClient'
+import { fetchCouponsApi } from '../../service/api/CatalogApi'
+import { fetchUserOrdersPageApi } from '../../service/api/OrdersApi'
+import { getApiBaseUrl, getAuthSessionEpoch } from '../../service/HttpClient'
 
 @Component
 export struct ProfileMainPage {
@@ -25,6 +27,8 @@ export struct ProfileMainPage {
     balance: 0, coupons: [], orders: [], storeIds: []
   }
   // 资产卡片使用页面自身的可观察文本，避免 Builder 继续复用充值前的余额快照。
+  @State couponTotal: string = '—'
+  @State orderTotal: string = '—'
   @State balanceDisplay: string = '0.00'
   // 余额显示只由当前页面的接口结果驱动，避免 StorageLink 旧快照回调覆盖新余额。
   @State balance: number = 0
@@ -47,6 +51,11 @@ export struct ProfileMainPage {
 
   private loadLocalUser(): void {
     const currentUser: User | undefined = AppStorage.get<User>('user')
+    if (currentUser?.id !== this.user.id) {
+      this.couponTotal = '—'
+      this.orderTotal = '—'
+      this.lastRefreshAt = 0
+    }
     if (currentUser === undefined || currentUser === null || currentUser.id <= 0) {
       this.user = createEmptyUser()
       this.balance = 0
@@ -74,7 +83,20 @@ export struct ProfileMainPage {
     }
     this.applyUser(latestUser)
     this.lastRefreshAt = Date.now()
+    if (latestUser.role === UserRole.CUSTOMER) {
+      this.refreshAssetCounts(latestUser.id, getAuthSessionEpoch(), this.lastRefreshAt)
+    }
     return true
+  }
+
+  private async refreshAssetCounts(userId: number, epoch: number, refreshedAt: number): Promise<void> {
+    const orders: OrderPageData | null = await fetchUserOrdersPageApi(undefined, 1, 1, false)
+    if (epoch !== getAuthSessionEpoch()) { return }
+    const coupons: Coupon[] | null = await fetchCouponsApi(false)
+    if (epoch !== getAuthSessionEpoch() || !this.loggedIn || this.user.id !== userId ||
+      refreshedAt !== this.lastRefreshAt) { return }
+    this.couponTotal = coupons === null ? '—' : coupons.filter((coupon: Coupon) => !coupon.used).length.toString()
+    this.orderTotal = orders === null ? '—' : orders.total.toString()
   }
 
   private applyUser(nextUser: User): void {
@@ -282,11 +304,11 @@ export struct ProfileMainPage {
       // 直接读取当前页面状态，充值后余额保持可观察更新。
       this.BalanceAssetItem()
       Divider().vertical(true).height(32).strokeWidth(1).color(HomeTheme.INPUT)
-      this.AssetItem((this.user.coupons || []).filter(c => !c.used).length.toString(), '优惠券', () => {
+      this.AssetItem('优惠券', () => {
         router.pushUrl({ url: 'pages/CouponCenterPage' })
       })
       Divider().vertical(true).height(32).strokeWidth(1).color(HomeTheme.INPUT)
-      this.AssetItem((this.user.orders || []).length.toString(), '订单', () => {
+      this.AssetItem('订单', () => {
         this.openOrders(-1)
       })
     }
@@ -363,10 +385,10 @@ export struct ProfileMainPage {
   }
 
   @Builder
-  AssetItem(value: string, label: string, action: () => void) {
+  AssetItem(label: string, action: () => void) {
     Button({ type: ButtonType.Normal }) {
       Column({ space: 7 }) {
-        Text(value).fontSize(22).fontWeight(FontWeight.Bold).fontColor(HomeTheme.TEXT)
+        Text(label === '订单' ? this.orderTotal : this.couponTotal).fontSize(22).fontWeight(FontWeight.Bold).fontColor(HomeTheme.TEXT)
           .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         Text(label).fontSize(12).fontColor(HomeTheme.MUTED)
       }

@@ -221,7 +221,17 @@ export struct CheckoutPage {
       const store: StoreItem | null = await fetchStoreDetailApi(id)
       if (store !== null) { stores.push(store) }
     }
-    if (this.isCheckoutCurrent(version)) { this.deliveryStores = stores }
+    if (!this.isCheckoutCurrent(version)) { return }
+    this.deliveryStores = stores
+    this.refreshCouponOptions()
+  }
+
+  // 从已恢复的购物车直接进入结算时，首页目录可能不含当前门店。
+  private checkoutStores(): StoreItem[] {
+    const fresh: StoreItem[] = this.deliveryStores
+    const cached: StoreItem[] = getAllStoresList().filter((item: StoreItem) =>
+      !fresh.some((detail: StoreItem) => detail.id === item.id))
+    return [...fresh, ...cached]
   }
 
   private deliveryPreview(storeId: number): string {
@@ -240,7 +250,7 @@ export struct CheckoutPage {
   }
 
   private getDeliveryFee(): number {
-    const stores: StoreItem[] = getAllStoresList()
+    const stores: StoreItem[] = this.checkoutStores()
     let total: number = 0
     for (let i = 0; i < this.checkoutStoreIds.length; i++) {
       const store: StoreItem | undefined = stores.find((s: StoreItem) => s.id === this.checkoutStoreIds[i])
@@ -261,12 +271,12 @@ export struct CheckoutPage {
   }
 
   private getStoreDeliveryFee(storeId: number): number {
-    const store: StoreItem | undefined = getAllStoresList().find((item: StoreItem) => item.id === storeId)
+    const store: StoreItem | undefined = this.checkoutStores().find((item: StoreItem) => item.id === storeId)
     return store?.deliveryFee ?? 0
   }
 
   private getCheckoutMinOrder(): number {
-    const stores: StoreItem[] = getAllStoresList()
+    const stores: StoreItem[] = this.checkoutStores()
     let minOrder: number = 0
     for (let i = 0; i < this.checkoutStoreIds.length; i++) {
       const store: StoreItem | undefined = stores.find((s: StoreItem) => s.id === this.checkoutStoreIds[i])
@@ -282,7 +292,7 @@ export struct CheckoutPage {
   }
 
   private getStoreName(storeId: number): string {
-    const stores: StoreItem[] = getAllStoresList()
+    const stores: StoreItem[] = this.checkoutStores()
     const store: StoreItem | undefined = stores.find((s: StoreItem) => s.id === storeId)
     if (store !== undefined) {
       return store.name
@@ -506,7 +516,7 @@ export struct CheckoutPage {
     }
     // 服务端活动价（如限时秒杀）可能低于本地预估，累计差额用于明确告知用户
     let activitySaved: number = 0
-    const stores: StoreItem[] = getAllStoresList()
+    const stores: StoreItem[] = this.checkoutStores()
     const couponStoreId: number = this.selectedCoupon === null ? 0 : this.getCouponStoreId(this.selectedCoupon)
     try {
       for (let i = 0; i < storeIds.length; i++) {

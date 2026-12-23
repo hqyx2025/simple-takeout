@@ -682,7 +682,7 @@ export struct StoreDetailContent {
                   this.GoodsReviewSummary(goods)
                   Row({ space: SPACING.XS }) {
                     Text(`月售${formatSales(goods.sales)}`).fontSize(FONT_SIZE.XS).fontColor(COLORS.TEXT_HINT)
-                    Text(`好评${goods.rating}%`).fontSize(FONT_SIZE.XS).fontColor(COLORS.TEXT_HINT)
+                    Text(goods.rating > 0 ? `评分 ${goods.rating.toFixed(1)} 分` : '暂无评分').fontSize(FONT_SIZE.XS).fontColor(COLORS.TEXT_HINT)
                   }
                   Row() {
                     this.GoodsPriceArea(goods)

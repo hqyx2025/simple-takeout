@@ -239,6 +239,21 @@ class OrderServiceRiderFlowTest {
         assertTrue(!responseJson.contains("门牌备注隐私"));
     }
 
+    @Test
+    void offlineRiderCannotSeeAnyPoolOrClaimAnOrder() {
+        when(riderDao.findById(RIDER_ID)).thenReturn(Optional.of(
+                new Rider(RIDER_ID, 5L, "骑手", "", 0, 0, 0, 1, 5000, 22.8177, 108.3665, "", "")));
+        stubPool(1);
+        when(orderDao.listRiderPoolAfter(22.8177, 108.3665, 5000, 31, 0L))
+                .thenReturn(List.of(new OrderDao.RiderPoolRow(storedOrder(2), "2026-09-15 10:05:00")));
+        assertTrue(service.riderPool(RIDER_ID).isEmpty());
+        assertEquals(0, service.riderPool(RIDER_ID, 2, 30).total());
+        assertTrue(service.riderPoolAfter(RIDER_ID, 0, 30).list().isEmpty());
+        assertEquals("请先上线后再接单", assertThrows(BizException.class,
+                () -> service.riderGrab(RIDER_ID, ORDER_ID)).getMessage());
+        org.mockito.Mockito.verifyNoInteractions(orderDao);
+    }
+
     /** 骑手没设置接单位置时无法判定半径 → 不派任何单（前端提示先去设置）。 */
     @Test
     void poolIsEmptyWhenRiderHasNoLocation() {

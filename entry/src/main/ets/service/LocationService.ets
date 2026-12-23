@@ -129,6 +129,11 @@ export async function searchNearbyAddress(position: GeoPosition, page: number = 
  * 由页面复用顶部地图组件进行定位。
  */
 export async function searchAddress(keyword: string, showErrorToast: boolean = true): Promise<AddressSearchResult[]> {
+  return (await searchAddressWithStatus(keyword, showErrorToast)) ?? []
+}
+
+/** null 表示地点服务不可用，空数组表示查询成功但没有匹配地点。 */
+export async function searchAddressWithStatus(keyword: string, showErrorToast: boolean = true): Promise<AddressSearchResult[] | null> {
   const value: string = keyword.trim()
   if (value === '') {
     return []
@@ -139,7 +144,7 @@ export async function searchAddress(keyword: string, showErrorToast: boolean = t
       `/api/location/search?keyword=${encodeURIComponent(value)}`, showErrorToast)
     const placeData: AmapPoiResponse = placeResponse.data
     const placeResults: AddressSearchResult[] = []
-    if (placeData.status === '1' && placeData.pois !== undefined) {
+    if (placeData?.status === '1' && Array.isArray(placeData.pois)) {
       for (let i = 0; i < placeData.pois.length && i < 20; i++) {
         const item: AmapPoi = placeData.pois[i]
         const position: GeoPosition | null = parseAmapLocation(item.location)
@@ -165,9 +170,8 @@ export async function searchAddress(keyword: string, showErrorToast: boolean = t
     const geocodeResponse: ApiResponse<AmapGeocodeResponse> = await get<AmapGeocodeResponse>(
       `/api/location/geocode?address=${encodeURIComponent(value)}`, showErrorToast)
     const data: AmapGeocodeResponse = geocodeResponse.data
-    if (data.status !== '1' || data.geocodes === undefined) {
-      logWarn('Location', `地址搜索无结果 keyword=${value} info=${data.info}`)
-      return []
+    if (data?.status !== '1' || !Array.isArray(data.geocodes)) {
+      return null
     }
     const results: AddressSearchResult[] = []
     for (let i = 0; i < data.geocodes.length && i < 20; i++) {
@@ -187,11 +191,12 @@ export async function searchAddress(keyword: string, showErrorToast: boolean = t
         longitude: position.longitude
       })
     }
+    if (results.length === 0 && placeData?.status !== '1') { return null }
     logInfo('Location', `地址搜索成功 keyword=${value} 结果=${results.length}`)
     return results
   } catch (err) {
-    logWarn('Location', `地址搜索请求失败 keyword=${value}`)
-    return []
+    logWarn('Location', '地址搜索请求失败')
+    return null
   }
 }
 
