@@ -35,5 +35,5 @@ export async function saveAssistantAdminConfig(config: AssistantAdminConfigReque
 }
 
 export async function testAssistantAdminConnection(): Promise<ApiResponse<string>> {
-  return post<string>('/api/admin/assistant/test', undefined, true, 25000)
+  return post<string>('/api/admin/assistant/test', undefined, true, 85000)
 }

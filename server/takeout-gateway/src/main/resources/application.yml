@@ -54,6 +54,13 @@ spring:
                 - name: RequestSize
                   args:
                     maxSize: 256KB
+            # 单独匹配模型请求，避免网关先于应用层终止请求。
+            - id: takeout-assistant
+              uri: ${TAKEOUT_APP_URI:http://127.0.0.1:9100}
+              predicates:
+                - Path=/api/assistant/chat,/api/admin/assistant/test,/api/admin/assistant/models
+              metadata:
+                response-timeout: 80000
             # SMTP 需等待投递响应，单独设置验证码路由的超时（毫秒）。
             - id: takeout-verification-mail
               uri: ${TAKEOUT_APP_URI:http://127.0.0.1:9100}

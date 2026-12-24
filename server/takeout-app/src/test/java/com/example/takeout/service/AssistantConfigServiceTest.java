@@ -156,6 +156,9 @@ class AssistantConfigServiceTest {
             assertThrows(BizException.class, () -> AssistantConfigService.validateEndpoint(endpoint), endpoint);
         }
         assertEquals(ENDPOINT, AssistantConfigService.validateEndpoint(ENDPOINT).toString());
+        String responses = ENDPOINT.replace("/chat/completions", "/responses");
+        assertEquals(responses, AssistantConfigService.validateEndpoint(responses).toString());
+        assertThrows(BizException.class, () -> AssistantConfigService.validateEndpoint("https://localhost/v1/responses"));
     }
 
     @Test

@@ -14,7 +14,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 class LocationControllerTest {
     private final RestClient.Builder builder = com.example.takeout.common.JsonRestClients.builder().baseUrl("https://restapi.amap.com");
     private final MockRestServiceServer upstream = MockRestServiceServer.bindTo(builder).build();
-    private final LocationController controller = new LocationController("test-key", "", builder.build());
+    private final LocationController controller = new LocationController(new com.example.takeout.service.AmapClient("test-key", "", builder.build()));
 
     @Test void districtCascadeUsesValidatedParentAndOnlyImmediateChildren() {
         assertThrows(BizException.class, () -> controller.districts("110000&subdistrict=3"));

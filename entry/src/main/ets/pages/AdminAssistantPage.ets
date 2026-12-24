@@ -126,8 +126,8 @@ export struct AdminAssistantPage {
     const endpoint: string = this.endpoint.trim().replace(/\/+$/, '')
     const hasKey: boolean = this.apiKey.trim() !== '' || (this.hasApiKey && !this.clearApiKey)
     if (endpoint !== '' && (!endpoint.startsWith('https://') || /\s/.test(endpoint) ||
-      (!endpoint.endsWith('/v1') && !endpoint.endsWith('/chat/completions')))) {
-      promptAction.showToast({ message: '请填写以 /v1 或 /chat/completions 结尾的 HTTPS 地址', duration: 2000 })
+      (!endpoint.endsWith('/v1') && !endpoint.endsWith('/chat/completions') && !endpoint.endsWith('/responses')))) {
+      promptAction.showToast({ message: '请填写以 /v1、/chat/completions 或 /responses 结尾的 HTTPS 地址', duration: 2000 })
       return false
     }
     if ((this.aiEnabled || action !== 'save') && (endpoint === '' || !hasKey)) {
@@ -322,7 +322,7 @@ export struct AdminAssistantPage {
                     .id('admin-assistant-enabled')
                     .onChange((value: boolean) => { this.aiEnabled = value })
                 }.width('100%')
-                Text('支持兼容 Chat Completions 的接口。关闭 AI 问答后，用户仍可通过助手入口进入相应页面。')
+                Text('默认使用 Chat Completions。使用 Responses 时，请填写以 /responses 结尾的地址。')
                   .fontSize(FONT_SIZE.SM).fontColor(AppTheme.MUTED).width('100%')
               }.attributeModifier(new AppCardStyle()).padding(SPACING.LG).width('100%')
 

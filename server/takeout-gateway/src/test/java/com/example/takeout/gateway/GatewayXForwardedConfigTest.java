@@ -95,6 +95,20 @@ class GatewayXForwardedConfigTest {
     }
 
     @Test
+    void assistantWaitsForModelBeforeDefaultRoute() throws Exception {
+        var routes = (List<?>) dig(loadGatewayConfig(), "spring", "cloud", "gateway", "server", "webflux", "routes");
+        for (String path : List.of("/api/assistant/chat", "/api/admin/assistant/models", "/api/admin/assistant/test")) {
+            var first = routes.stream().map(route -> (Map<?, ?>) route).filter(route -> {
+                var paths = String.valueOf(route.get("predicates"));
+                return paths.contains(path) || paths.contains("/api/**");
+            }).findFirst().orElseThrow();
+            assertTrue(first.get("metadata") instanceof Map<?, ?> metadata
+                    && metadata.get("response-timeout") instanceof Number timeout
+                    && timeout.longValue() > 75000, path);
+        }
+    }
+
+    @Test
     void externalPortUses8087() throws Exception {
         Map<String, Object> root = loadGatewayConfig();
 

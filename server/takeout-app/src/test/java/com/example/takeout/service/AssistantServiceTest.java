@@ -107,6 +107,17 @@ class AssistantServiceTest {
     }
 
     @Test
+    void recentOrdersGiveDetailsAndDoNotConfuseUnpaidWithPaid() {
+        var assistant = service(List.of(order(9, 0, 0, 12), order(8, 3, 0, 13)), user(0), List.of());
+        var reply = assistant.reply(1, "我最近点了什么");
+        assertEquals("LOCAL", reply.source());
+        assertTrue(reply.answer().contains("NO9"));
+        assertTrue(reply.answer().contains("待付 ¥12.00"));
+        assertTrue(reply.answer().contains("配送中"));
+        assertTrue(reply.answer().contains("NO8"));
+    }
+
+    @Test
     void orderQuestionOnEmptyHistoryGuidesToOrdering() {
         String answer = service(List.of(), user(0.0), List.of()).reply(1L, "订单").answer();
 

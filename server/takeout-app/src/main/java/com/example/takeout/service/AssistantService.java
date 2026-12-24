@@ -25,6 +25,9 @@ public class AssistantService {
     private final AssistantConfigService configService;
     private final AssistantAiClient aiClient;
     private AfterSalesService afterSales;
+    private AssistantWeatherService weather;
+    @org.springframework.beans.factory.annotation.Autowired
+    void configureWeather(AssistantWeatherService weather) { this.weather = weather; }
     @org.springframework.beans.factory.annotation.Autowired
     void configureAfterSales(AfterSalesService afterSales) { this.afterSales = afterSales; }
 
@@ -71,18 +74,26 @@ public class AssistantService {
                 "漏送", "少送", "缺漏", "洒漏", "撒漏", "错送", "送错", "餐损", "破损")) {
             return refundReply();
         }
-        if (hit(lower, "支付", "付款", "付不了", "超时")) {
+        if (hit(lower, "待付款订单", "未付款订单", "未支付订单", "待支付订单")) {
+            return ordersReply(userId, true);
+        }
+        if (hit(lower, "支付", "付款", "付不了", "超时") && !hit(lower, "代码", "编程", "原理", "算法")) {
             return payReply();
         }
         AssistantReply navigation = navigationReply(lower);
         if (navigation != null) {
             return navigation;
         }
-        if (hit(lower, "订单", "order", "到哪", "进度", "外卖到", "配送")) {
-            return ordersReply(userId);
+        if (hit(lower, "订单", "我的外卖", "我的餐", "送到哪", "送到了吗", "外卖到", "配送", "骑手到",
+                "我最近点", "我点了什么", "我买了什么", "我的单", "my order") || lower.equals("order")) {
+            return ordersReply(userId, false);
         }
         if (hit(lower, "余额", "钱包", "balance", "充值")) {
             return balanceReply(userId);
+        }
+        if (weather != null && hit(lower, "天气", "气温", "温度", "多少度", "下雨吗", "冷吗", "热吗")) {
+            String report = weather.current(q);
+            if (report != null) return new AssistantReply(report, List.of("我的订单到哪了", "推荐几家店"));
         }
         if (hit(lower, "附近", "推荐店", "吃什么", "好吃", "店铺")
                 || (hit(lower, "推荐") && hit(lower, "外卖", "餐", "吃", "店", "美食"))) {
@@ -92,11 +103,11 @@ public class AssistantService {
             return local("优惠券可以在「我的 → 优惠券」里领取和使用，结算页会自动列出可用的券；满减门槛按商品总价判断，券后应付为 0 元时不能下单，需要换一张券。",
                     List.of("怎么拿到优惠券", "我的订单到哪了"), "打开优惠券", "COUPONS");
         }
-        if (hit(lower, "评价", "差评", "打分")) {
+        if (hit(lower, "订单评价", "评价商家", "评价店铺", "怎么评价", "差评") || lower.equals("评价")) {
             return local("订单送达并确认收货后就能评价，可以传图；每条订单里同一道菜只能评价一次，评价入口在「我的 → 订单 → 已完成」。",
                     List.of("我的订单到哪了", "退款怎么申请"), "打开我的订单", "ORDERS");
         }
-        if (hit(lower, "地址", "定位", "收货", "位置")) {
+        if (hit(lower, "地址", "定位", "收货", "我的位置")) {
             return local("收货地址在「我的 → 收货地址」管理，也可以点「去定位」在地图上选点；结算时按店铺逐个校验起送价，只计算该店商品。",
                     List.of("推荐几家店", "我的订单到哪了"), "管理收货地址", "ADDRESSES");
         }
@@ -154,8 +165,12 @@ public class AssistantService {
         return null;
     }
 
-    private AssistantReply ordersReply(long userId) {
+    private AssistantReply ordersReply(long userId, boolean unpaidOnly) {
         List<Order> orders = orderDao.listByUser(userId);
+        if (unpaidOnly) {
+            orders = orders.stream().filter(order -> order.status() == 0).toList();
+            if (orders.isEmpty()) return local("你没有待付款订单。", List.of(), "查看我的订单", "ORDERS");
+        }
         if (orders.isEmpty()) {
             return local("你还没有订单。去首页挑一家店下单，下单后 " + Math.max(payTimeoutMinutes, 1) + " 分钟内完成支付，超时订单会被自动取消。",
                     List.of("推荐几家店", "怎么支付订单"), "去首页挑选店铺", "HOME");
@@ -173,11 +188,13 @@ public class AssistantService {
                     .append(" 分钟内支付，否则会被自动取消。");
         }
 
-        // 最近一笔的进度：状态文案与前端 getOrderStatusText 口径一致
-        Order latest = orders.get(0);
-        sb.append("\n最近一笔：").append(latest.storeName()).append("，")
-                .append(statusText(latest.status(), latest.escrowStatus())).append("，实付 ¥")
-                .append(String.format(Locale.ROOT, "%.2f", latest.payAmount())).append("。");
+        for (Order order : orders.stream().limit(3).toList()) {
+            sb.append("\n\n").append(order.storeName()).append(" · ")
+                    .append(statusText(order.status(), order.escrowStatus()))
+                    .append(order.status() == 0 ? " · 待付 ¥" : " · 金额 ¥")
+                    .append(String.format(Locale.ROOT, "%.2f", order.payAmount()))
+                    .append("\n").append(order.createTime()).append("  订单号 ").append(order.orderNo());
+        }
         return local(sb.toString(), List.of("退款怎么申请", "余额还有多少"), "查看我的订单", "ORDERS");
     }
 

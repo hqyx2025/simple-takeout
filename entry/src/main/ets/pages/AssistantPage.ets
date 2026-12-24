@@ -1,5 +1,6 @@
 import { FormInput } from '../components/FormInput'
 import { PageHeader } from '../components/PageHeader'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { AppTheme, AppButtonStyle } from '../common/theme/AppTheme'
 import { FloatingTabBarTheme } from '../common/theme/FloatingTabBarTheme'
 /**
@@ -9,8 +10,9 @@ import { FloatingTabBarTheme } from '../common/theme/FloatingTabBarTheme'
  */
 import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS } from '../common/Constants'
 import { promptCompat as promptAction, routerCompat as router } from '../common/UiNavigation'
-import { askAssistantApi, AssistantReply, AssistantAction, AssistantHistoryMessage } from '../service/ApiService'
-import { getAuthToken, getLastApiErrorMessage } from '../service/HttpClient'
+import { askAssistantApi, AssistantReply, AssistantAction } from '../service/ApiService'
+import { AssistantTurn, fetchAssistantHistory, clearAssistantHistory } from '../service/api/AssistantApi'
+import { getAuthSessionEpoch, getAuthToken, getLastApiErrorMessage } from '../service/HttpClient'
 import { User, UserRole } from '../model/Models'
 import { logInfo, logWarn } from '../service/AppLogger'
 
@@ -47,9 +49,12 @@ export struct AssistantPage {
   @Prop bottomInset: number = 0
   // 消息 id 递增，保证 ForEach key 唯一且稳定（禁直接用 index）
   private nextMessageId: number = 1
-  private history: AssistantHistoryMessage[] = []
   private requestSequence: number = 0
-  @StorageLink('authToken') @Watch('resetConversation') authToken: string = ''
+  private sessionEpoch: number = -1
+  private active: boolean = false
+  @StorageLink('authToken') @Watch('onSessionChanged') authToken: string = ''
+  @State loadingHistory: boolean = false
+  @State showClearConfirm: boolean = false
   @State messages: ChatMessage[] = []
   @State input: string = ''
   @State sending: boolean = false
@@ -60,23 +65,70 @@ export struct AssistantPage {
 
   aboutToAppear() {
     logInfo('Page', '进入 AI 智能助手页 AssistantPage')
+    this.active = true
+    this.restoreHistory()
+  }
+
+  private onSessionChanged(): void {
+    if (this.active && this.sessionEpoch !== getAuthSessionEpoch()) { this.restoreHistory() }
+  }
+
+  private current(sequence: number): boolean {
+    return this.active && sequence === this.requestSequence && this.sessionEpoch === getAuthSessionEpoch()
+  }
+
+  private async restoreHistory(): Promise<void> {
     this.resetConversation()
+    this.sessionEpoch = getAuthSessionEpoch()
+    if (!getAuthToken()) { return }
+    const sequence: number = this.requestSequence
+    this.loadingHistory = true
+    const turns: AssistantTurn[] | null = await fetchAssistantHistory()
+    if (!this.current(sequence)) { return }
+    this.loadingHistory = false
+    if (turns === null) {
+      promptAction.showToast({ message: '对话记录加载失败，可重新进入助手重试', duration: 1800 })
+      return
+    }
+    if (!turns.length) { return }
+    const messages: ChatMessage[] = []
+    for (const turn of turns) {
+      messages.push(ChatMessage.create(this.nextMessageId++, 'user', turn.question))
+      messages.push(ChatMessage.create(this.nextMessageId++, 'assistant', turn.reply.answer, turn.reply.actions))
+    }
+    this.messages = messages
+    this.mergeSuggestions(turns[turns.length - 1].reply.suggestions)
+    this.scrollToBottom()
+  }
+
+  private async clearHistory(): Promise<void> {
+    this.showClearConfirm = false
+    if (this.sending || this.loadingHistory) { return }
+    const sequence: number = ++this.requestSequence
+    this.loadingHistory = true
+    const cleared: boolean = await clearAssistantHistory()
+    if (!this.current(sequence)) { return }
+    this.loadingHistory = false
+    if (cleared) { this.resetConversation() }
+    promptAction.showToast({ message: cleared ? '已清空对话' : '清空失败，请稍后重试', duration: 1500 })
   }
 
   resetConversation(): void {
     this.requestSequence += 1
-    this.history = []
+    this.showClearConfirm = false
+    this.loadingHistory = false
     this.input = ''
     this.sending = false
     this.quickQuestions = QUICK_QUESTIONS.slice()
     this.messages = [ChatMessage.create(
       this.nextMessageId++,
       'assistant',
-      '想查订单、余额，或找家店吃饭？直接告诉我。'
+      '有什么想聊的？我也能帮你查订单、余额和天气。'
     )]
   }
 
   aboutToDisappear(): void {
+    this.active = false
     this.requestSequence += 1
     this.sending = false
   }
@@ -97,6 +149,7 @@ export struct AssistantPage {
   }
 
   private async send(question: string): Promise<void> {
+    if (this.loadingHistory || this.showClearConfirm) { return }
     const text: string = question.trim()
     if (text === '') {
       promptAction.showToast({ message: '请先输入想问的问题', duration: 1500 })
@@ -115,15 +168,14 @@ export struct AssistantPage {
       promptAction.showToast({ message: '请使用用户端账号访问助手', duration: 1500 })
       return
     }
-    const token: string = getAuthToken()
     const sequence: number = ++this.requestSequence
     this.sending = true
     this.input = ''
     this.messages = this.messages.concat([ChatMessage.create(this.nextMessageId++, 'user', text)])
     this.scrollToBottom()
 
-    const reply: AssistantReply | null = await askAssistantApi(text, this.history)
-    if (sequence !== this.requestSequence || token !== getAuthToken()) { return }
+    const reply: AssistantReply | null = await askAssistantApi(text)
+    if (!this.current(sequence)) { return }
     if (reply === null) {
       logWarn('Assistant', '助手请求失败')
       this.messages = this.messages.concat([ChatMessage.create(
@@ -134,15 +186,9 @@ export struct AssistantPage {
     } else {
       logInfo('Assistant', `助手回答长度=${reply.answer.length} 建议数=${reply.suggestions.length}`)
       this.messages = this.messages.concat([ChatMessage.create(this.nextMessageId++, 'assistant', reply.answer, reply.actions)])
-      if (reply.source === 'AI') {
-        const questionMessage: AssistantHistoryMessage = { role: 'user', content: text }
-        const answerMessage: AssistantHistoryMessage = { role: 'assistant', content: reply.answer.slice(0, 1000) }
-        this.history = this.history.concat([questionMessage, answerMessage]).slice(-10)
-      } else {
-        this.history = []
-      }
       this.mergeSuggestions(reply.suggestions)
     }
+    if (this.messages.length > 20) { this.messages = this.messages.slice(-20) }
     this.sending = false
     this.scrollToBottom()
   }
@@ -183,14 +229,16 @@ export struct AssistantPage {
   private scrollToBottom(): void {
     // 延迟到本帧布局完成后再滚，否则新消息还没进入列表，滚动到底会差一条
     setTimeout(() => {
-      this.scroller.scrollEdge(Edge.Bottom)
+      if (this.active) { this.scroller.scrollEdge(Edge.Bottom) }
     }, 60)
   }
 
   build() {
     Column() {
       // 标题栏：本组件是首页的 Tab 内容（不是独立路由页），因此不放返回按钮
-      PageHeader({ title: 'AI 智能助手', showBack: false, topPadding: 0 })
+      PageHeader({ title: 'AI 智能助手', showBack: false, topPadding: 0,
+        subtitle: '仅保留最近 10 轮对话', actionLabel: this.messages.length > 1 ? '清空对话' : '',
+        actionEnabled: !this.sending && !this.loadingHistory, onAction: () => { this.showClearConfirm = true } })
 
       // 消息铺满主体，操作区与首页导航一样浮在内容上方。
       Stack({ alignContent: Alignment.Bottom }) {
@@ -202,11 +250,11 @@ export struct AssistantPage {
             }
           }, (message: ChatMessage) => message.id.toString())
 
-          if (this.sending) {
+          if (this.sending || this.loadingHistory) {
             ListItem() {
               Row({ space: SPACING.SM }) {
                 LoadingProgress().width(18).height(18).color(COLORS.PRIMARY)
-                Text('助手正在思考…').fontSize(FONT_SIZE.SM).fontColor(COLORS.TEXT_HINT)
+                Text(this.sending ? '助手正在思考…' : '正在同步对话…').fontSize(FONT_SIZE.SM).fontColor(COLORS.TEXT_HINT)
               }
               .width('100%')
               .justifyContent(FlexAlign.Start)
@@ -259,6 +307,7 @@ export struct AssistantPage {
               .backgroundColor(this.sending ? COLORS.TEXT_HINT : AppTheme.ASSISTANT_SEND)
               .borderRadius(BORDER_RADIUS.ROUND)
               .id('assistant-send')
+              .enabled(!this.sending && !this.loadingHistory)
               .onClick(() => { this.send(this.input) })
           }
           .width('100%').alignItems(VerticalAlign.Top)
@@ -277,6 +326,11 @@ export struct AssistantPage {
             this.scrollToBottom()
           }
         })
+        if (this.showClearConfirm) {
+          ConfirmDialog({ title: '清空对话', content: '将删除当前账号的对话记录，清空后无法恢复。',
+            confirmText: '清空', cancelText: '取消',
+            onConfirm: () => { this.clearHistory() }, onCancel: () => { this.showClearConfirm = false } })
+        }
       }.width('100%').layoutWeight(1)
     }
     .width('100%').height('100%')

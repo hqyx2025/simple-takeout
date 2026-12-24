@@ -1,0 +1,4 @@
+CREATE TABLE IF NOT EXISTS assistant_history (
+    user_id BIGINT NOT NULL PRIMARY KEY,
+    turns_encrypted MEDIUMTEXT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

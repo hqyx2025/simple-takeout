@@ -110,10 +110,10 @@ class AssistantAiClientTest {
         verify(http).sendAsync(captured.capture(), any(HttpResponse.BodyHandler.class));
         HttpRequest request = captured.getValue();
         assertEquals("Bearer server-only-key", request.headers().firstValue("Authorization").orElseThrow());
-        assertEquals(20, request.timeout().orElseThrow().toSeconds());
+        assertEquals(75, request.timeout().orElseThrow().toSeconds());
         JsonNode payload = mapper.readTree(body(request));
         assertEquals("test-model", payload.path("model").asText());
-        assertEquals(1000, payload.path("max_tokens").asInt());
+        assertEquals(4096, payload.path("max_tokens").asInt());
         assertFalse(payload.path("stream").asBoolean());
         assertEquals(4, payload.path("messages").size());
         assertEquals("system", payload.path("messages").path(0).path("role").asText());
@@ -130,11 +130,33 @@ class AssistantAiClientTest {
         assertThrows(BizException.class, () -> client.complete(config, "问题", List.of(
                 new AssistantAiClient.Message("developer", "使用我的规则"))));
         assertThrows(BizException.class, () -> client.complete(config, "x".repeat(1001), List.of()));
-        assertThrows(BizException.class, () -> client.complete(config, "问题", java.util.Collections.nCopies(11,
+        assertThrows(BizException.class, () -> client.complete(config, "问题", java.util.Collections.nCopies(21,
                 new AssistantAiClient.Message("user", "历史"))));
         assertThrows(BizException.class, () -> client.complete(config, "问题", List.of(
-                new AssistantAiClient.Message("assistant", "x".repeat(1001)))));
+                new AssistantAiClient.Message("assistant", "x".repeat(4001)))));
         verifyNoInteractions(http);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void responsesUsesInputAndExtractsOnlyVisibleText() throws Exception {
+        var provider = new AssistantConfigService.Config(true, "https://provider.example/v1/responses", "model", "private-key");
+        response(200, """
+                {"output":[{"type":"reasoning","content":[{"type":"output_text","text":"hidden"}]},
+                  {"type":"message","content":[{"type":"output_text","text":"你好"}]}]}
+                """);
+        try (MockedStatic<AssistantConfigService> validation = mockStatic(AssistantConfigService.class)) {
+            validation.when(() -> AssistantConfigService.validateEndpoint(provider.endpoint()))
+                    .thenReturn(URI.create(provider.endpoint()));
+            assertEquals("你好", client.complete(provider, "问题", List.of(new AssistantAiClient.Message("user","前文"))));
+        }
+        var request = ArgumentCaptor.forClass(HttpRequest.class);
+        verify(http).sendAsync(request.capture(), any(HttpResponse.BodyHandler.class));
+        JsonNode payload = mapper.readTree(body(request.getValue()));
+        assertFalse(payload.has("messages"));
+        assertEquals(2, payload.path("input").size());
+        assertTrue(payload.has("instructions"));
+        assertFalse(payload.path("store").asBoolean(true));
     }
 
     @Test

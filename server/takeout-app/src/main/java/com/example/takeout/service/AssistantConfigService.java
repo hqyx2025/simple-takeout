@@ -118,8 +118,9 @@ public class AssistantConfigService {
             if (!"https".equalsIgnoreCase(uri.getScheme()) || host == null
                     || uri.getRawUserInfo() != null || uri.getRawQuery() != null || uri.getRawFragment() != null
                     || (uri.getPort() != -1 && uri.getPort() != 443)
-                    || uri.getRawPath() == null || !uri.getRawPath().endsWith("/chat/completions")) {
-                throw new BizException("请填写以 /v1 或 /chat/completions 结尾的 HTTPS 地址，不能带认证信息、查询参数或片段");
+                    || uri.getRawPath() == null || !(uri.getRawPath().endsWith("/chat/completions")
+                    || uri.getRawPath().endsWith("/responses"))) {
+                throw new BizException("请填写以 /v1、/chat/completions 或 /responses 结尾的 HTTPS 地址，不能带认证信息、查询参数或片段");
             }
             String lowerHost = host.toLowerCase(Locale.ROOT).replaceAll("\\.$", "");
             if (lowerHost.equals("localhost") || lowerHost.endsWith(".localhost")

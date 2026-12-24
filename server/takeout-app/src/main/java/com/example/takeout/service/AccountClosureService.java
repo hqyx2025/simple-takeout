@@ -52,7 +52,7 @@ public class AccountClosureService {
                 crypto.phoneToken(tombstone), crypto.encrypt(tombstone, "users.phone"), crypto.hash("phone:exact", tombstone),
                 tombstone.length(), userId);
         for (String table : java.util.List.of("addresses", "cart_items", "favorites", "coupons", "bank_cards", "push_tokens",
-                "user_contact_verifications", "user_phone_search")) {
+                "user_contact_verifications", "user_phone_search", "assistant_history")) {
             jdbc.update("DELETE FROM " + table + " WHERE user_id=?", userId);
         }
         String anonymousAddress = crypto.encrypt("{\"addressId\":0,\"name\":\"已注销用户\",\"phone\":\"\",\"detail\":\"\"}", "orders.address");
