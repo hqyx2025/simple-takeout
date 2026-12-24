@@ -107,6 +107,14 @@ class AssistantServiceTest {
     }
 
     @Test
+    void deliveryProgressDoesNotHideActiveOrdersBehindThreeCancelledOnes() {
+        var assistant = service(List.of(order(9, 5, 0, 12), order(8, 5, 0, 13), order(7, 5, 0, 14),
+                order(6, 3, 0, 15)), user(0), List.of());
+        assertTrue(assistant.reply(1, "我的订单到哪了").answer().contains("NO6"));
+        assertTrue(assistant.reply(1, "我最近点了什么").answer().contains("NO9"));
+    }
+
+    @Test
     void recentOrdersGiveDetailsAndDoNotConfuseUnpaidWithPaid() {
         var assistant = service(List.of(order(9, 0, 0, 12), order(8, 3, 0, 13)), user(0), List.of());
         var reply = assistant.reply(1, "我最近点了什么");

@@ -17,9 +17,16 @@ function load(code, context = {}) {
 }
 const constants = source('common/Constants.ets');
 const UserRole = { CUSTOMER: 0, MERCHANT: 1, ADMIN: 2, RIDER: 3 };
-const { orderDisplayState, customerOrderStatus, deliveryMethod, appealDeadlineMs } =
+const { orderDisplayState, customerOrderStatus, deliveryMethod, appealDeadlineMs, orderAmountLabel } =
   load(source('service/OrderStatus.ets').replace(/^import .*$/gm, ''), { UserRole });
 const { getOrderStatusText } = load(constants.slice(constants.indexOf('export function getOrderStatusText('), constants.indexOf('// 订单状态颜色')), { orderDisplayState });
+
+test('unpaid, cancelled and fully refunded orders never claim a payment', () => {
+  assert.equal(orderAmountLabel({status:0}), '待付');
+  assert.equal(orderAmountLabel({status:5}), '订单金额');
+  assert.equal(orderAmountLabel({status:6,escrowStatus:2}), '原订单金额');
+  assert.equal(orderAmountLabel({status:3}), '实付');
+});
 
 test('student status follows the order fulfillment snapshot, even with no rider assigned', () => {
   const ready = { status: 2, readyTime: '2026-12-19 10:00:00', deliveryType: 'DELIVERY' };

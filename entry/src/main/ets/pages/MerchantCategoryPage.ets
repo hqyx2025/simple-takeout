@@ -134,7 +134,8 @@ struct MerchantCategoryPage {
       Text(category.name).fontColor(COLORS.TEXT_PRIMARY).fontSize(FONT_SIZE.MD).layoutWeight(1)
       Button('改名').attributeModifier(new AppButtonStyle()).height(44).enabled(!this.busy)
         .onClick(() => { this.editingId = category.id; this.name = category.name; this.saveDraft() })
-      Button('删除').attributeModifier(new AppButtonStyle()).height(44).fontColor(COLORS.ERROR).enabled(!this.busy)
+      Button('删除').attributeModifier(new AppButtonStyle()).height(44)
+        .fontColor(COLORS.ERROR).backgroundColor(COLORS.ERROR_LIGHT).enabled(!this.busy)
         .onClick(() => { this.remove(category) })
     }.attributeModifier(new AppCardStyle()).width('100%').padding(SPACING.MD)
   }

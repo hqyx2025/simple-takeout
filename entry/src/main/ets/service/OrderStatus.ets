@@ -5,6 +5,13 @@ export interface OrderDisplayState {
   label: string
 }
 
+export function orderAmountLabel(order: Order): string {
+  if (order.escrowStatus === 2) { return '原订单金额' }
+  if (order.status === 0) { return '待付' }
+  if (order.status === 5) { return '订单金额' }
+  return '实付'
+}
+
 /** Presentation is independent of server status values and never grants an action. */
 export function orderDisplayState(status: number, escrow: number = 0,
   role: UserRole = UserRole.CUSTOMER): OrderDisplayState {

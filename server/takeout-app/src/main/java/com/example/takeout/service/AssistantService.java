@@ -75,7 +75,7 @@ public class AssistantService {
             return refundReply();
         }
         if (hit(lower, "待付款订单", "未付款订单", "未支付订单", "待支付订单")) {
-            return ordersReply(userId, true);
+            return ordersReply(userId, true, false);
         }
         if (hit(lower, "支付", "付款", "付不了", "超时") && !hit(lower, "代码", "编程", "原理", "算法")) {
             return payReply();
@@ -86,7 +86,7 @@ public class AssistantService {
         }
         if (hit(lower, "订单", "我的外卖", "我的餐", "送到哪", "送到了吗", "外卖到", "配送", "骑手到",
                 "我最近点", "我点了什么", "我买了什么", "我的单", "my order") || lower.equals("order")) {
-            return ordersReply(userId, false);
+            return ordersReply(userId, false, hit(lower, "到哪", "进度", "配送", "送到了吗", "骑手到", "进行中"));
         }
         if (hit(lower, "余额", "钱包", "balance", "充值")) {
             return balanceReply(userId);
@@ -165,7 +165,7 @@ public class AssistantService {
         return null;
     }
 
-    private AssistantReply ordersReply(long userId, boolean unpaidOnly) {
+    private AssistantReply ordersReply(long userId, boolean unpaidOnly, boolean progress) {
         List<Order> orders = orderDao.listByUser(userId);
         if (unpaidOnly) {
             orders = orders.stream().filter(order -> order.status() == 0).toList();
@@ -188,7 +188,14 @@ public class AssistantService {
                     .append(" 分钟内支付，否则会被自动取消。");
         }
 
-        for (Order order : orders.stream().limit(3).toList()) {
+        List<Order> details = orders;
+        if (progress) {
+            var active = orders.stream().filter(order -> order.escrowStatus() != 2 &&
+                    (order.status() >= 1 && order.status() <= 3 || order.status() == 4 && order.escrowStatus() == 0))
+                    .limit(3).toList();
+            if (!active.isEmpty()) details = active;
+        }
+        for (Order order : details.stream().limit(3).toList()) {
             sb.append("\n\n").append(order.storeName()).append(" · ")
                     .append(statusText(order.status(), order.escrowStatus()))
                     .append(order.status() == 0 ? " · 待付 ¥" : " · 金额 ¥")
@@ -261,6 +268,7 @@ public class AssistantService {
 
     /** 与前端 getOrderStatusText 保持一致的订单状态文案。 */
     private static String statusText(int status, int escrowStatus) {
+        if (escrowStatus == 2) return "已退款";
         switch (status) {
             case 0:
                 return "待付款";

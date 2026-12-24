@@ -10,6 +10,14 @@ const asRole=(b,role,page)=>Object.assign(b.state,{role,user:{id:9,role},token:'
 const cap=(allowedActions,other={})=>({allowedActions,refundRemaining:20,afterSalesDeadline:'2099-01-01 00:00:00',...other});
 const clickAction=(action,id)=>({target:{closest:selector=>selector==='[data-action]'?{dataset:{action,id:String(id)}}:null}});
 
+test('order cards never describe pending or cancelled totals as payments',()=>{
+  const b=browser();
+  for(const [status,label] of [[0,'待付'],[5,'订单金额'],[3,'实付']]){
+    const card=b.orderCard({id:23,status,payAmount:12});
+    assert.ok(card.includes(label+' ¥12.00'));
+    if(status!==3)assert.doesNotMatch(card,/实付/);
+  }
+});
 test('present empty malformed or null capabilities deny actions while missing retains legacy buttons',async()=>{
   const b=browser();
   for(const capabilities of [cap([]),{},null,undefined]){

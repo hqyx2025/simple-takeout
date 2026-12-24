@@ -33,4 +33,21 @@ MySQL 存储业务数据，Redis 用于缓存及限流，RocketMQ 与事务性 O
 - 模拟器或真机安装、自动化验证：见[设备实测指南](md/设备实测指南.md)和[脚本说明](scripts/README.md)。
 - 了解界面：[四端页面原型](md/页面原型索引.md)。
 
+<details>
+<summary>登录限流与本机排障</summary>
+
+登录限流按请求来源和账号分别统计。每项的时间单位为秒，部署值以实际环境为准。
+
+| 统计范围 | 次数上限 | 统计窗口 | 封禁时间 |
+| --- | --- | --- | --- |
+| 同来源失败 | `TAKEOUT_LOGIN_FAILURE_LIMIT` | `TAKEOUT_LOGIN_FAILURE_WINDOW_SECONDS` | `TAKEOUT_LOGIN_FAILURE_BLOCK_SECONDS` |
+| 同来源全部尝试 | `TAKEOUT_LOGIN_TOTAL_LIMIT` | `TAKEOUT_LOGIN_TOTAL_WINDOW_SECONDS` | `TAKEOUT_LOGIN_TOTAL_BLOCK_SECONDS` |
+| 同账号失败 | `TAKEOUT_LOGIN_ACCOUNT_LIMIT` | `TAKEOUT_LOGIN_ACCOUNT_WINDOW_SECONDS` | `TAKEOUT_LOGIN_ACCOUNT_BLOCK_SECONDS` |
+| 同账号全部尝试 | `TAKEOUT_LOGIN_ACCOUNT_TOTAL_LIMIT` | `TAKEOUT_LOGIN_ACCOUNT_TOTAL_WINDOW_SECONDS` | `TAKEOUT_LOGIN_ACCOUNT_TOTAL_BLOCK_SECONDS` |
+
+`TAKEOUT_LOGIN_VERIFY_MAX_CONCURRENT` 限制每个实例的并发验密数，`TAKEOUT_LOGIN_VERIFY_WAIT_MILLIS` 控制等待毫秒数。调整前检查 CPU 使用率和排队时长。
+Redis 异常时各实例使用本地计数。重启应用会丢失该实例的全部本地窗口，并可能中断在途请求。恢复后须验证 Redis 预算是否重新跨实例共享。
+
+</details>
+
 项目仅供学习与非商业使用。支付宝沙箱与应用余额用于演示，不代表真实资金收付。[许可协议](LICENSE)

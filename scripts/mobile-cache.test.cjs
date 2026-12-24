@@ -26,14 +26,16 @@ function runtime(role = 1) {
 }
 const cases = [['syncMerchantOrdersFromServer', 'orderList', 1], ['syncMerchantStoresRemote', 'allStores', 1], ['syncStoresFromServer', 'allStores', 0], ['syncGoodsFromServer', 'allGoodsMap', 1], ['fetchOrderDetailRemote', 'orderList', 1]];
 for (const [name, key, role] of cases) {
+  const sync = r => ['syncGoodsFromServer', 'fetchOrderDetailRemote'].includes(name)
+    ? r.exports[name](10) : r.exports[name]();
   test(name + ': cache rejects replaced account, logout, epoch and old request', async () => {
     for (const change of ['owner', 'logout', 'epoch', 'newer']) {
-      const r = runtime(role), old = r.exports[name](10);
+      const r = runtime(role), old = sync(r);
       if (change === 'owner') r.storage.set('user', { id: 2, role });
       if (change === 'logout') r.storage.set('isLoggedIn', false);
       if (change === 'epoch') r.state.epoch++;
       if (change === 'newer') {
-        const newer = r.exports[name](10); r.pending[1](name === 'fetchOrderDetailRemote' ? { id: 10, status: 3 } : [{ id: 22 }]); await newer;
+        const newer = sync(r); r.pending[1](name === 'fetchOrderDetailRemote' ? { id: 10, status: 3 } : [{ id: 22 }]); await newer;
       }
       const before = r.writes.length;
       r.pending[0](name === 'fetchOrderDetailRemote' ? { id: 10, status: 1 } : [{ id: 11 }]); await old;
@@ -41,7 +43,7 @@ for (const [name, key, role] of cases) {
     }
   });
   test(name + ': failed sync retains cached data', async () => {
-    const r = runtime(role), old = r.exports[name](10);
+    const r = runtime(role), old = sync(r);
     r.pending[0](null); await old; assert.equal(r.writes.length, 0);
   });
 }

@@ -13,7 +13,7 @@ import { getCurrentUser, merchantActionRemote } from '../service/AppStorageManag
 import { getAuthSessionEpoch } from '../service/HttpClient'
 import { logInfo } from '../service/AppLogger'
 import { promptCompat as promptAction, routerCompat as router } from '../common/UiNavigation'
-import { canOrderAction, orderDisplayState } from '../service/OrderStatus'
+import { canOrderAction, orderAmountLabel, orderDisplayState } from '../service/OrderStatus'
 import { PageHeader } from '../components/PageHeader'
 
 // 状态Tab项（使用 class + static create 避免 arkts-no-untyped-obj-literals）
@@ -488,9 +488,9 @@ export struct MerchantOrdersPage {
         .id(`merchant-order-support-${order.id}`)
         .onClick(() => { router.pushUrl({ url: 'pages/OrderIssuePage', params: { orderId: order.id } }) })
 
-      // 实付金额 + 操作按钮
+      // 金额与操作按钮
       Row() {
-        Text('实付')
+        Text(orderAmountLabel(order))
           .fontSize(FONT_SIZE.MD)
           .fontColor(COLORS.TEXT_SECONDARY)
         Text(`¥${order.payAmount.toFixed(2)}`)

@@ -95,6 +95,7 @@ struct MerchantGoodsPage {
         Button(goods.isOnShelf === false ? '上架' : '下架').attributeModifier(new AppButtonStyle()).height(44).margin(SPACING.XS)
           .enabled(!this.busy).onClick(() => { this.shelf(goods) })
         Button('删除').attributeModifier(new AppButtonStyle()).height(44).margin(SPACING.XS).fontColor(COLORS.ERROR)
+          .backgroundColor(COLORS.ERROR_LIGHT)
           .enabled(!this.busy).onClick(() => { this.remove(goods) })
       }.width('100%')
     }.attributeModifier(new AppCardStyle()).width('100%').padding(SPACING.LG)

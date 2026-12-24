@@ -1050,7 +1050,7 @@
     if (!keepContent) { app.innerHTML = empty('正在读取服务端数据…'); visiblePageKey = ''; }
     app.setAttribute('aria-busy', 'true');
     const load = async path => {
-      const data = await (['checkout','erp'].includes(page) ? get(path) : cachedPageData(path, refreshes));
+      const data = await (['checkout','erp','assistant'].includes(page) ? get(path) : cachedPageData(path, refreshes));
       if (!isCurrentContext(context) || dataVersion !== pageDataVersion) throw staleRender;
       if (background && (editVersion !== pageEditVersion || pageIsEditing())) throw staleRender;
       return data;
@@ -1093,7 +1093,17 @@
     if (page === 'perks') return renderPerks(load);
     if (page === 'account') return renderAccount(load);
     if (page === 'settings') return renderSettings(load);
-    if (page === 'assistant') return renderAssistant();
+    if (page === 'assistant') {
+      if (state.user?.id) {
+        const turns = await load('/api/assistant/history');
+        if (Array.isArray(turns)) {
+          state.assistantHistory = turns.slice(-10).flatMap(turn =>
+            typeof turn?.question === 'string' && typeof turn?.reply?.answer === 'string'
+              ? [{role:'user', content:turn.question}, {role:'assistant', content:turn.reply.answer}] : []);
+        }
+      }
+      return renderAssistant();
+    }
   };
   const renderBrowse = async (page, load = get) => {
     const version = ++browseVersion, context = asyncContext();
@@ -1326,7 +1336,7 @@
     const rejectHint = role === 'user' && o.cancelSource === 'MERCHANT'
       ? `<div class="notice-line"><strong>商家未能接单</strong><div>${esc(o.cancelReason || '商家无法承接本次订单')}</div></div>` : '';
     const displayStatus = role==='rider' && o.status===2 ? '待取餐' : role==='rider' && o.status===3 ? '已取餐 · 配送中' : orderStatus(o);
-    return `<article class="order-card"><div class="row-between"><div><strong>${esc(o.storeName || `订单 ${o.id}`)}</strong><div class="subtle">${esc(o.orderNo || o.id)} · ${esc(o.createTime || '')}</div></div>${statusTag(displayStatus,o.status===0?'warn':o.status===5?'bad':o.status===4?'good':'')}</div><div class="order-items">${(o.items||[]).map(i=>`${esc(i.goodsName || i.name)}${i.specName?` · ${esc(i.specName)}`:''} ×${i.quantity}`).join('、')}<div class="row-between" style="margin-top:8px">${destination}<strong>实付 ¥${cash(o.payAmount)}</strong></div>${o.capabilities?.fulfillmentMode?`<div>配送方式：${o.capabilities.fulfillmentMode==='MERCHANT'?'商家自配送':'骑手配送'}</div>`:''}${o.riderName?`<div>骑手：${esc(o.riderName)} ${esc(o.riderPhone||'')}</div>`:''}</div>${rejectHint}${supportHint}${merchantHint}${riderHint}${actions.length?`<div class="td-actions">${actions.join('')}</div>`:''}</article>`;
+    return `<article class="order-card"><div class="row-between"><div><strong>${esc(o.storeName || `订单 ${o.id}`)}</strong><div class="subtle">${esc(o.orderNo || o.id)} · ${esc(o.createTime || '')}</div></div>${statusTag(displayStatus,o.status===0?'warn':o.status===5?'bad':o.status===4?'good':'')}</div><div class="order-items">${(o.items||[]).map(i=>`${esc(i.goodsName || i.name)}${i.specName?` · ${esc(i.specName)}`:''} ×${i.quantity}`).join('、')}<div class="row-between" style="margin-top:8px">${destination}<strong>${o.escrowStatus===2?'原订单金额':o.status===0?'待付':o.status===5?'订单金额':'实付'} ¥${cash(o.payAmount)}</strong></div>${o.capabilities?.fulfillmentMode?`<div>配送方式：${o.capabilities.fulfillmentMode==='MERCHANT'?'商家自配送':'骑手配送'}</div>`:''}${o.riderName?`<div>骑手：${esc(o.riderName)} ${esc(o.riderPhone||'')}</div>`:''}</div>${rejectHint}${supportHint}${merchantHint}${riderHint}${actions.length?`<div class="td-actions">${actions.join('')}</div>`:''}</article>`;
   };
   const adminOrdersHtml = () => {
     const query = state.adminOrderQuery.trim().toLowerCase();
@@ -1419,7 +1429,7 @@
     history.scrollTop = history.scrollHeight;
   };
   const renderAssistant = () => {
-    drawPage(`${pageHead('智能客服','自动回答，退款与售后结果以订单状态为准')}<div class="assistant-shell"><div id="chatHistory" class="assistant-history" role="log" aria-label="聊天记录" aria-live="polite" tabindex="0"></div><form id="assistantForm" data-form="assistant" class="assistant-composer"><div class="assistant-presets" role="group" aria-label="常见问题">${assistantQuestions.map(q=>`<button class="btn small" type="button" data-action="assistant-question" data-id="${esc(q)}">${esc(q)}</button>`).join('')}</div><label class="field" for="assistantQuestion">输入问题</label><div class="assistant-input-row"><textarea class="textarea" id="assistantQuestion" name="question" required rows="2" placeholder="例如：我的订单什么时候送达？"></textarea><button class="btn primary" type="submit">发送</button></div></form></div>`);
+    drawPage(`${pageHead('智能客服','自动回答，退款与售后结果以订单状态为准',btn('清空对话','assistant-clear'))}<div class="assistant-shell"><div id="chatHistory" class="assistant-history" role="log" aria-label="聊天记录" aria-live="polite" tabindex="0"></div><form id="assistantForm" data-form="assistant" class="assistant-composer"><div class="assistant-presets" role="group" aria-label="常见问题">${assistantQuestions.map(q=>`<button class="btn small" type="button" data-action="assistant-question" data-id="${esc(q)}">${esc(q)}</button>`).join('')}</div><label class="field" for="assistantQuestion">输入问题</label><div class="assistant-input-row"><textarea class="textarea" id="assistantQuestion" name="question" maxlength="1000" required rows="2" placeholder="例如：我的订单什么时候送达？"></textarea><button class="btn primary" type="submit">发送</button></div></form></div>`);
     renderAssistantHistory();
   };
   const loadMerchantStores = async (load = get) => {
@@ -1652,8 +1662,8 @@
           presets.forEach(button=>button.disabled=true);form.elements.question.readOnly=true;submitter.textContent='发送中…';form.setAttribute('aria-busy','true');
           renderAssistantHistory(messages);
           try {
-            const answer=await formSend('/api/assistant/chat','POST',{question,history:messages.map(x=>({role:x.role,content:x.content}))});
-            state.assistantHistory.push({role:'user',content:question},{role:'assistant',content:answer?.answer||answer?.content||'暂时无法回答'});
+            const answer=await formSend('/api/assistant/chat','POST',{question,history:[]});
+            state.assistantHistory=[...messages,{role:'assistant',content:answer?.answer||answer?.content||'暂时无法回答'}].slice(-20);
             renderAssistantHistory();form.elements.question.value='';form.elements.question.focus({preventScroll:true});
           } catch(error) { if(isCurrentContext(context))renderAssistantHistory();throw error; }
           finally { if(form.isConnected&&isCurrentContext(context)){presets.forEach(button=>button.disabled=false);form.elements.question.readOnly=false;submitter.textContent='发送';form.setAttribute('aria-busy','false');} }
@@ -1707,6 +1717,22 @@
         showAuthError(''); return;
       }
       if (action === 'send-code') return sendAuthCode();
+      if (action === 'assistant-clear' && state.page === 'assistant') {
+        const form=$('assistantForm');
+        if(form.getAttribute('aria-busy')==='true' || el?.disabled || !state.assistantHistory.length)return;
+        if(!window.confirm('清空当前账号最近 10 轮对话？清空后无法恢复。'))return;
+        const submit=form.querySelector('button[type="submit"]');
+        submit.disabled=true;
+        if(el)el.disabled=true;
+        try {
+          await actionSend('/api/assistant/history','DELETE');
+          state.assistantHistory=[];
+          renderAssistantHistory();
+        } finally {
+          if(isCurrentContext(context)){submit.disabled=false;if(el)el.disabled=false;}
+        }
+        return;
+      }
       if (action === 'assistant-question' && state.page === 'assistant' && assistantQuestions.includes(id)) {
         const form=$('assistantForm');
         if(form.querySelector('button[type="submit"]').disabled)return;

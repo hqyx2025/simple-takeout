@@ -49,10 +49,12 @@ test('delivery and after-sales API roles, payloads and failure states follow the
   assert.equal(await exports.resolveDeliveryIssueApi(7, { action: 'REASSIGN', note: '重新调度' }), false); assert.equal(calls.at(-1)[0], '/api/admin/delivery-issues/7/resolve');
 });
 function support() {
-  const text = source('pages/OrderSupportPage.ets'), exports = {}, pending = [], state = { epoch: 1 };
+  const text = source('components/orders/OrderIssueContent.ets'), exports = {}, pending = [], state = { epoch: 1 };
   const request = () => new Promise(resolve => pending.push(resolve));
   const code = 'export class Page {' + ['current', 'load', 'report', 'onPageHide'].map(name => method(text, name)).join(newline) + '}';
-  run(code, { exports, UserRole: { CUSTOMER: 0, MERCHANT: 1, RIDER: 3, ADMIN: 2 }, getAuthSessionEpoch: () => state.epoch, getLastApiErrorMessage: () => '', fetchDeliveryIssuesApi: request, fetchAdminDeliveryIssuesApi: request, fetchMerchantOrderRefundsApi: request, reportDeliveryIssueApi: request });
+  run(code, { exports, UserRole: { CUSTOMER: 0, MERCHANT: 1, RIDER: 3, ADMIN: 2 }, getAuthSessionEpoch: () => state.epoch, getLastApiErrorMessage: () => '',
+    fetchOrderDetailApi: async id => ({ id, status: 3 }), canOrderAction: (order, action, fallback) => fallback,
+    fetchDeliveryIssuesApi: request, fetchAdminDeliveryIssuesApi: request, fetchMerchantOrderRefundsApi: request, reportDeliveryIssueApi: request });
   const page = new exports.Page();
   Object.assign(page, { active: true, loggedIn: true, owner: 1, role: 3, user: { id: 1, role: 3 }, epoch: 1, pageVersion: 0, requestVersion: 0, orderId: 10, storeId: 0, canReport: true, issues: [{ id: 9 }], refunds: [], page: 1, hasMore: true, loading: false, busy: false, issueType: 'OTHER', note: '无法联系用户', pendingIssue: null });
   return { page, pending, state };
@@ -60,14 +62,22 @@ function support() {
 test('support history preserves data on failure and rejects epoch, owner and hide/show late responses', async () => {
   for (const change of ['failure', 'owner', 'epoch', 'hide-show', 'newer']) {
     const r = support(), running = r.page.load();
+    await new Promise(setImmediate); // 等待隔离上下文完成订单权限确认
     if (change === 'owner') r.page.user = { id: 2, role: 3 };
     if (change === 'epoch') r.state.epoch++;
     if (change === 'hide-show') { r.page.onPageHide(); r.page.active = true; }
-    if (change === 'newer') { const newer = r.page.load(); r.pending[1]([{ id: 22 }]); await newer; }
+    if (change === 'newer') { const newer = r.page.load(); await new Promise(setImmediate); r.pending[1]([{ id: 22 }]); await newer; }
     r.pending[0](change === 'failure' ? null : [{ id: 11 }]); await running;
     assert.equal(r.page.issues[0].id, change === 'newer' ? 22 : 9, change);
     if (change === 'failure') { assert.ok(r.page.errorText); assert.equal(r.page.loading, false); }
   }
+});
+test('delivery issue controls react when order permissions arrive after first paint',async()=>{
+  assert.match(source('components/orders/OrderIssueContent.ets'), /@State\s+canReport:\s*boolean/);
+  const r=support();r.page.canReport=false;
+  const load=r.page.load();await new Promise(setImmediate);
+  r.pending[0]([]);await load;
+  assert.equal(r.page.canReport,true);
 });
 test('support report retries the same idempotency key and payload after an unconfirmed result', async () => {
   const r = support(), first = r.page.report(); const original = r.page.pendingIssue;

@@ -14,7 +14,7 @@ import { cancelOrderRemote, confirmOrderRemote, applyRefundRemote, addCartItemRe
 import { fetchOrderRefundsApi } from '../service/ApiService'
 import { EvidenceImages } from '../components/EvidenceImages'
 import { appealRefundApi, RefundEvidenceRequest } from '../service/api/AfterSalesApi'
-import { appealDeadlineMs, canOrderAction, customerOrderStatus, deliveryMethod, merchantDelivery } from '../service/OrderStatus'
+import { appealDeadlineMs, canOrderAction, customerOrderStatus, deliveryMethod, merchantDelivery, orderAmountLabel } from '../service/OrderStatus'
 import { OrderStatusTimeline } from '../components/OrderStatusTimeline'
 import { PageHeader } from '../components/PageHeader'
 import { ConfirmDialog } from '../components/ConfirmDialog'
@@ -1473,7 +1473,7 @@ export struct OrderDetailPage {
         .margin({ top: SPACING.SM, bottom: SPACING.SM })
 
       Row() {
-        Text('实付')
+        Text(orderAmountLabel(this.order!))
           .fontSize(FONT_SIZE.LG)
           .fontColor(COLORS.TEXT_PRIMARY)
           .fontWeight(FontWeight.Bold)

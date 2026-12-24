@@ -16,7 +16,7 @@ import { EmptyState } from '../components/EmptyState'
 import { PageHeader } from '../components/PageHeader'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { promptCompat as promptAction, routerCompat as router } from '../common/UiNavigation'
-import { canOrderAction, customerOrderStatus } from '../service/OrderStatus'
+import { canOrderAction, customerOrderStatus, orderAmountLabel } from '../service/OrderStatus'
 import { logInfo } from '../service/AppLogger'
 
 /** 订单筛选 Tab 数据（避免 arkts-no-untyped-obj-literals）。 */
@@ -421,7 +421,7 @@ struct OrderListPage {
           })
       }
       Row() {
-        Text(`共${(order.items || []).reduce((s, i) => s + i.quantity, 0)}件 实付`)
+        Text(`共${(order.items || []).reduce((s, i) => s + i.quantity, 0)}件 ${orderAmountLabel(order)}`)
           .fontSize(FONT_SIZE.SM).fontColor(COLORS.TEXT_SECONDARY)
         Text(`¥${order.payAmount.toFixed(2)}`)
           .fontSize(FONT_SIZE.LG).fontColor(COLORS.PRICE_RED).fontWeight(FontWeight.Bold)

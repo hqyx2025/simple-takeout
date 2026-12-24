@@ -43,7 +43,7 @@ export struct OrderIssueContent {
   @State page: number = 1
   @State hasMore: boolean = false
   private orderId: number = 0
-  private canReport: boolean = false
+  @State canReport: boolean = false
   private owner: number = 0
   private role: UserRole = UserRole.CUSTOMER
   private epoch: number = 0
@@ -51,6 +51,7 @@ export struct OrderIssueContent {
   private pageVersion: number = 0
   private requestVersion: number = 0
   private pendingIssue: IssueRequest | null = null
+  private scroller: Scroller = new Scroller()
   private types: IssueType[] = [new IssueType('NO_RIDER', '长时间无骑手'), new IssueType('CUSTOMER_UNREACHABLE', '无法联系用户'),
     new IssueType('ADDRESS_PROBLEM', '地址异常'), new IssueType('FOOD_DAMAGED', '餐品损坏'), new IssueType('OTHER', '其他')]
 
@@ -188,14 +189,14 @@ export struct OrderIssueContent {
     Column() {
       PageHeader({ title: this.platform ? '平台异常处理' : '订单异常与记录',
         onBack: () => { router.back() }, actionLabel: '刷新', onAction: () => { if (!this.busy) { this.load() } } })
-      Scroll() {
+      Scroll(this.scroller) {
         Column({ space: SPACING.MD }) {
           if (this.errorText !== '') {
             Text(this.errorText).fontColor(COLORS.ERROR).fontSize(FONT_SIZE.SM)
             Button('重试加载').attributeModifier(new AppButtonStyle()).enabled(!this.loading && !this.busy).onClick(() => { this.load() })
           }
           if (this.feedback !== '') { Text(this.feedback).fontColor(COLORS.SUCCESS).fontSize(FONT_SIZE.SM) }
-            if (this.canReport || this.role === UserRole.ADMIN) {
+            if (this.canReport || (this.platform && this.selectedIssue !== null)) {
               if (this.role !== UserRole.ADMIN) {
                 ForEach(this.types, (item: IssueType) => { this.TypeButton(item) }, (item: IssueType) => item.code)
               }
@@ -204,8 +205,7 @@ export struct OrderIssueContent {
                 FormSelect({ label: '处理方式', options: this.resolutionOptions, selected: this.resolutionOptions.findIndex((item: SelectOption) => item.value === this.resolutionLabel()),
                   isEnabled: !this.busy, onSelect: (index: number) => { this.resolution = ['RESUME', 'REASSIGN', 'CANCEL'][index] } })
               }
-              Text(this.role === UserRole.ADMIN ? '处理说明（必填）' : '异常说明（必填）').fontColor(COLORS.TEXT_PRIMARY)
-              FormInput({ label: '情况说明',
+              FormInput({ label: this.platform ? '处理说明（必填）' : '异常说明（必填）',
                 value: this.note,
                 placeholder: '请说明实际情况，最多500字',
                 maxLength: 500,
@@ -267,7 +267,12 @@ export struct OrderIssueContent {
       if ((issue.resolveNote ?? '') !== '') { Text(issue.resolveNote ?? '').fontColor(COLORS.TEXT_SECONDARY) }
       if (this.role === UserRole.ADMIN && issue.status === 'OPEN') {
         Button('处理此异常').attributeModifier(new AppButtonStyle()).enabled(!this.busy)
-          .onClick(() => { this.selectedIssue = issue; this.note = '' })
+          .onClick(() => {
+            this.selectedIssue = issue
+            this.note = ''
+            this.resolution = 'RESUME'
+            this.scroller.scrollEdge(Edge.Top)
+          })
 
       }
     }.attributeModifier(new AppCardStyle()).width('100%').padding(SPACING.MD).alignItems(HorizontalAlign.Start)
