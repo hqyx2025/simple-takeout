@@ -32,6 +32,42 @@ class AssistantAiClientTest {
             "https://provider.example/v1/chat/completions", "test-model", "server-only-key");
 
     @Test
+    @SuppressWarnings("unchecked")
+    void listsDistinctUsableIdsFromSameProviderWithoutPostingAChat() {
+        response(200, """
+                {"data":[{"id":" vendor/z "},{"id":"a"},{"id":"vendor/z"},{"id":" "},
+                         {"id":123},{"id":"server-only-key"},{"id":"bad\\nname"},{},null]}
+                """);
+        try (MockedStatic<AssistantConfigService> ignored = endpoint()) {
+            assertEquals(List.of("vendor/z", "a"), client.listModels(config));
+        }
+        var captured = ArgumentCaptor.forClass(HttpRequest.class);
+        verify(http).sendAsync(captured.capture(), any(HttpResponse.BodyHandler.class));
+        HttpRequest request = captured.getValue();
+        assertEquals(URI.create("https://provider.example/v1/models"), request.uri());
+        assertEquals("GET", request.method());
+        assertEquals("Bearer server-only-key", request.headers().firstValue("Authorization").orElseThrow());
+        assertTrue(request.bodyPublisher().isEmpty());
+    }
+
+    @Test
+    void listHandlesLargeCatalogsEmptyResultsAndPrivateProviderFailures() {
+        try (MockedStatic<AssistantConfigService> ignored = endpoint()) {
+            response(200, "{\"data\":[]}");
+            assertTrue(client.listModels(config).isEmpty());
+            response(200, "{\"data\":[{\"id\":\"z\",\"description\":\"" + "x".repeat(70000) + "\"}]}");
+            assertEquals(List.of("z"), client.listModels(config));
+            for (int status : List.of(200, 302, 401, 403, 404, 500)) {
+                response(status, "{\"error\":\"server-only-key private-message\"}");
+                var error = assertThrows(BizException.class, () -> client.listModels(config));
+                assertFalse(error.getMessage().contains("server-only-key"));
+                assertFalse(error.getMessage().contains("private-message"));
+                assertNotEquals(401, error.getCode());
+            }
+        }
+    }
+
+    @Test
     void unavailableNetworkClientDoesNotBlockApplicationStartup() {
         try (MockedStatic<HttpClient> network = mockStatic(HttpClient.class);
              MockedStatic<AssistantConfigService> ignored = endpoint()) {

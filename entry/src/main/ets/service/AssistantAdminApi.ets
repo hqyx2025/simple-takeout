@@ -20,6 +20,16 @@ export async function fetchAssistantAdminConfig(): Promise<ApiResponse<Assistant
   return get<AssistantAdminConfig>('/api/admin/assistant/config')
 }
 
+interface AssistantModelsRequest {
+  endpoint: string
+  apiKey: string
+}
+
+export async function fetchAssistantModels(endpoint: string, apiKey: string): Promise<ApiResponse<string[]>> {
+  const request: AssistantModelsRequest = { endpoint, apiKey }
+  return post<string[]>('/api/admin/assistant/models', request, false, 16000)
+}
+
 export async function saveAssistantAdminConfig(config: AssistantAdminConfigRequest): Promise<ApiResponse<AssistantAdminConfig>> {
   return put<AssistantAdminConfig>('/api/admin/assistant/config', config)
 }

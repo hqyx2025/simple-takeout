@@ -60,16 +60,16 @@ public class AssistantConfigService {
         if (request == null || request.enabled() == null) {
             throw new BizException("请选择是否启用 AI 助手");
         }
-        String endpoint = text(request.endpoint(), 1024, "API 地址");
+        String endpoint = chatEndpoint(request.endpoint());
         String model = text(request.model(), 128, "模型名称");
         String apiKey = text(request.apiKey(), 4096, "API Key");
-        if (!endpoint.isEmpty()) {
-            validateEndpoint(endpoint);
-        }
         if (request.clearApiKey() && !apiKey.isEmpty()) {
             throw new BizException("清除密钥时不能同时填写新密钥");
         }
         Stored previous = read(true);
+        if (!request.clearApiKey() && apiKey.isEmpty() && !previous.encryptedApiKey().isEmpty()) {
+            requireSameEndpoint(endpoint, previous);
+        }
         String encrypted = request.clearApiKey() ? ""
                 : apiKey.isEmpty() ? previous.encryptedApiKey() : encrypt(apiKey);
         if (request.enabled() && (endpoint.isEmpty() || model.isEmpty() || encrypted.isEmpty())) {
@@ -82,6 +82,34 @@ public class AssistantConfigService {
         return new View(request.enabled(), endpoint, model, !encrypted.isEmpty());
     }
 
+    /** 允许先用表单中的地址和密钥查模型，不修改生效中的配置。 */
+    public Config forModels(ModelsRequest request) {
+        String endpoint = chatEndpoint(request.endpoint());
+        if (endpoint.isEmpty()) throw new BizException("请先填写接口地址");
+        String key = text(request.apiKey(), 4096, "API Key");
+        if (key.isEmpty()) {
+            Stored previous = read(false);
+            if (previous.encryptedApiKey().isEmpty()) throw new BizException("请先填写 API Key");
+            requireSameEndpoint(endpoint, previous);
+            key = decrypt(previous.encryptedApiKey());
+        }
+        return new Config(false, endpoint, "", key);
+    }
+
+    private static void requireSameEndpoint(String endpoint, Stored previous) {
+        if (!endpoint.equals(previous.endpoint())) {
+            throw new BizException("接口地址已变更，请重新填写 API Key");
+        }
+    }
+
+    private static String chatEndpoint(String value) {
+        String endpoint = text(value, 1024, "API 地址").replaceFirst("/+$", "");
+        if (endpoint.isEmpty()) return "";
+        if (endpoint.endsWith("/v1")) endpoint = text(endpoint + "/chat/completions", 1024, "API 地址");
+        validateEndpoint(endpoint);
+        return endpoint;
+    }
+
     /** 在保存和发起每次请求前校验，避免配置或 DNS 指向内网服务。 */
     public static URI validateEndpoint(String endpoint) {
         try {
@@ -91,7 +119,7 @@ public class AssistantConfigService {
                     || uri.getRawUserInfo() != null || uri.getRawQuery() != null || uri.getRawFragment() != null
                     || (uri.getPort() != -1 && uri.getPort() != 443)
                     || uri.getRawPath() == null || !uri.getRawPath().endsWith("/chat/completions")) {
-                throw new BizException("API 地址须为完整的 HTTPS chat/completions 地址，且不能带认证信息、查询参数或片段");
+                throw new BizException("请填写以 /v1 或 /chat/completions 结尾的 HTTPS 地址，不能带认证信息、查询参数或片段");
             }
             String lowerHost = host.toLowerCase(Locale.ROOT).replaceAll("\\.$", "");
             if (lowerHost.equals("localhost") || lowerHost.endsWith(".localhost")
@@ -194,6 +222,12 @@ public class AssistantConfigService {
     }
 
     public record View(boolean enabled, String endpoint, String model, boolean hasApiKey) { }
+
+    public record ModelsRequest(String endpoint,
+                                @JsonProperty(access = JsonProperty.Access.WRITE_ONLY) String apiKey) {
+        @Override
+        public String toString() { return "ModelsRequest[apiKey=[redacted]]"; }
+    }
 
     public record SaveRequest(Boolean enabled, String endpoint, String model,
                               @JsonProperty(access = JsonProperty.Access.WRITE_ONLY) String apiKey, boolean clearApiKey) {

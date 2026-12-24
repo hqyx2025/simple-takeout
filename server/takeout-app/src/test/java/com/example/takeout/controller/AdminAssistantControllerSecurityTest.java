@@ -17,6 +17,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -32,8 +33,25 @@ class AdminAssistantControllerSecurityTest {
             assertEquals(403, assertThrows(BizException.class, () -> controller.save(role,
                     new AssistantConfigService.SaveRequest(false, "", "", "", false))).getCode());
             assertEquals(403, assertThrows(BizException.class, () -> controller.test(role)).getCode());
+            assertEquals(403, assertThrows(BizException.class, () -> controller.models(role,
+                    new AssistantConfigService.ModelsRequest("", ""))).getCode());
         }
         verifyNoInteractions(configs, client);
+    }
+
+    @Test
+    void adminCanListModelsBeforeSavingOrEnabling() throws Exception {
+        var request = new AssistantConfigService.ModelsRequest("https://provider.example/v1", "draft-secret");
+        var config = new AssistantConfigService.Config(false, request.endpoint() + "/chat/completions", "", request.apiKey());
+        when(configs.forModels(request)).thenReturn(config);
+        when(client.listModels(config)).thenReturn(List.of("model-a", "model-b"));
+        MockMvcBuilders.standaloneSetup(controller).build()
+                .perform(post("/api/admin/assistant/models").requestAttr("role", 2)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"endpoint\":\"https://provider.example/v1\",\"apiKey\":\"draft-secret\"}"))
+                .andExpect(status().isOk())
+                .andExpect(content().json("{\"code\":200,\"data\":[\"model-a\",\"model-b\"]}"));
+        verify(configs).forModels(request);
     }
 
     @Test

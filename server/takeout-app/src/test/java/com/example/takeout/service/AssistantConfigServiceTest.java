@@ -69,6 +69,40 @@ class AssistantConfigServiceTest {
     }
 
     @Test
+    void listingWithDraftOrExistingKeyDoesNotSaveOrExposeIt() throws Exception {
+        String base = ENDPOINT.replace("/chat/completions", "/");
+        var request = new AssistantConfigService.ModelsRequest(base, "draft-secret");
+        assertFalse(new ObjectMapper().writeValueAsString(request).contains("draft-secret"));
+        assertFalse(request.toString().contains("draft-secret"));
+        var draft = service.forModels(request);
+        assertEquals(ENDPOINT, draft.endpoint());
+        assertEquals("draft-secret", draft.apiKey());
+        assertFalse(service.view().hasApiKey());
+        var reuse = new AssistantConfigService.ModelsRequest(base, " ");
+        assertThrows(BizException.class, () -> service.forModels(reuse));
+        service.save(new AssistantConfigService.SaveRequest(true, base, "chosen-model", "stored-secret", false));
+        Row saved = row.get();
+        assertEquals(ENDPOINT, saved.endpoint());
+        assertEquals("chosen-model", saved.model());
+        assertEquals("stored-secret", service.forModels(reuse).apiKey());
+        assertEquals("draft-secret", service.forModels(request).apiKey());
+        assertEquals(saved, row.get());
+    }
+
+    @Test
+    void changedEndpointCannotUseStoredKeyForListingOrSaving() {
+        service.save(request(true, "stored-secret", false));
+        String changed = ENDPOINT.replace("/v1/", "/other/v1/");
+        assertThrows(BizException.class, () -> service.forModels(new AssistantConfigService.ModelsRequest(changed, "")));
+        assertThrows(BizException.class, () -> service.save(
+                new AssistantConfigService.SaveRequest(true, changed, "model", "", false)));
+        assertEquals("new-key", service.forModels(new AssistantConfigService.ModelsRequest(changed, "new-key")).apiKey());
+        assertEquals(ENDPOINT, service.view().endpoint());
+        assertThrows(BizException.class, () -> service.forModels(
+                new AssistantConfigService.ModelsRequest("https://localhost/v1", "new-key")));
+    }
+
+    @Test
     void emptyKeyPreservesStoredSecretAndExplicitClearRemovesIt() {
         service.save(request(true, "sk-existing", false));
         String encrypted = row.get().encrypted();

@@ -44,6 +44,14 @@ public class AdminAssistantController {
     }
 
     @RequireCrud({CrudOperation.READ})
+    @PostMapping("/models")
+    public ApiResponse<List<String>> models(@RequestAttribute("role") int role,
+                                            @RequestBody AssistantConfigService.ModelsRequest request) {
+        requireAdmin(role);
+        return ApiResponse.ok(aiClient.listModels(configService.forModels(request)));
+    }
+
+    @RequireCrud({CrudOperation.READ})
     @PostMapping("/test")
     public ApiResponse<String> test(@RequestAttribute("role") int role) {
         requireAdmin(role);
