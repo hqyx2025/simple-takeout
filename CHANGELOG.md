@@ -1,5 +1,13 @@
 # 更新日志
 
+## 2026-12-25
+
+### 演示菜单与店铺详情刷新
+
+- 40 家老店按店铺提供具体菜名、做法、分组与价格，12 家校园店和 500 家批量演示店同步更新。同步套餐明细、规格价、参考图映射和数据库样例，保留历史订单。鸿蒙端刷新同一商品时同步显示最新菜名、价格、图片与规格。
+- 本机 MySQL 对照 959 件商品，黄焖鸡双人套餐由 466.50 元调整为 42 元。临时表验证样例 1,200 件商品和 36 件校园商品，模拟商户改名后整批回滚。模拟器安装增量调试包并查看黄焖鸡详情，旧行键 5 项反测失败，修复后菜单与连点回归 8 项通过。
+- 执行 `python scripts/seed-demo-catalog.py self-test`、`python scripts/catalog-photos.py self-test`、`node --test scripts/store-menu-refresh.test.cjs scripts/store-cart-rapid-click.test.cjs` 及 `mvn -f server/pom.xml -pl takeout-app -am -Dtest=DemoMenuTest,DataSeederStockTest,DataSeederDisabledTest -Dsurefire.failIfNoSpecifiedTests=false test`（4 项通过）。按 AGENTS.md 构建 HAP 成功。原始日志及截图在 `TemporaryCacheStorage/menu-refresh/`，未做真机与独立复核。
+
 ## 2026-12-24
 
 ### 四端流程与界面验收

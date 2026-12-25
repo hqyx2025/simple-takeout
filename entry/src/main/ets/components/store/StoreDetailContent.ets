@@ -639,6 +639,7 @@ export struct StoreDetailContent {
                 .width('100%')
                 .padding({ left: SPACING.LG, top: SPACING.SM, bottom: SPACING.SM })
             }
+            // 首屏可先显示缓存。同一 ID 的菜名、图片、价格或规格更新后也要重建该行。
             LazyForEach(this.goodsDataSource, (goods: GoodsItem) => {
             ListItem() {
             Row({ space: SPACING.MD }) {
@@ -701,7 +702,7 @@ export struct StoreDetailContent {
               .backgroundColor(AppTheme.CARD)
               .border({ width: { bottom: 1 }, color: AppTheme.BORDER })
               }
-            }, (item: GoodsItem) => `${item.id}`)
+            }, (item: GoodsItem) => JSON.stringify(item))
           }
 
           // 用户评价列表区域

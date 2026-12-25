@@ -19,7 +19,11 @@ from datetime import datetime
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / 'server/catalog-photos/catalog-photos-v1'
 PREFIX = '/uploads/catalog-photos-v1/'
-LEGACY_CUISINES = [1,3,5,2,3,5,7,6,4,2,7,1,1,1,1,5,3,3,3,3,2,2,2,2,2,1,7,7,7,7,1,2,6,7,4,2,2,8,6,2]
+DEMO = ROOT / 'server/takeout-app/src/main/resources/demo'
+LEGACY_MENUS = {name: (int(category), menu.split()) for name,category,menu in
+                (line.split('\t') for line in (DEMO/'menus.tsv').read_text(encoding='utf-8').splitlines()[1:])}
+DISH_IMAGES = {name: f'food-{photo}.jpg' for name,_,photo,_,_ in
+               (line.split('\t') for line in (DEMO/'dishes.tsv').read_text(encoding='utf-8').splitlines()[1:]) if photo}
 spec = importlib.util.spec_from_file_location('seed_catalog', ROOT / 'scripts/seed-demo-catalog.py')
 seed = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(seed)
@@ -53,6 +57,7 @@ def validate_assets(data):
     for photo in data['photos']:
         raw = (ASSETS / photo['file']).read_bytes()
         assert raw.startswith(b'\xff\xd8') and hashlib.sha256(raw).hexdigest() == photo['sha256']
+    assert set(DISH_IMAGES.values()) <= files
     assert len(data['storeImages']) == 8
     assert all(name in files for name in data['goodsImages'].values())
     assert all(name in files for name in data['storeImages'].values())
@@ -69,6 +74,7 @@ def updates(database, data):
     goods = rows(database, 'goods', ['id','store_id','name','image','description'])
     meals = rows(database, 'setmeals', ['id','store_id','image'])
     cuisines = {}
+    legacy_names = {}
     changes = []
     def change(table, row, values):
         if all(row[key] == value for key,value in values.items()):
@@ -78,8 +84,8 @@ def updates(database, data):
         return not row['image'] or row['image'].startswith('/uploads/demo-catalog-500-v1/cuisine-')
     for row in stores:
         sid = row['id']
-        if 1 <= sid <= 40:
-            cuisine = LEGACY_CUISINES[sid-1]
+        if 1 <= sid <= 40 and row['name'] in LEGACY_MENUS:
+            cuisine, legacy_names[sid] = LEGACY_MENUS[row['name']]
         elif 670000001 <= sid <= 670000500 and 'demo-catalog-500-v1' in (row['notice'] or ''):
             cuisine = row['category_id']
         else:
@@ -94,12 +100,12 @@ def updates(database, data):
             continue
         if not (1 <= row['id'] <= 1200 or 671000000 <= row['id'] < 671011000):
             continue
-        cuisine = cuisines[sid]
-        file = data['goodsImages'].get(row['name'])
-        if file is None and sid <= 40:
-            # Legacy seeds have generic names; keep their photos within the store's cuisine.
-            item = 10 if row['name']=='时令饮品' else (8 if row['name']=='人气小吃' else 0)
-            file = data['goodsImages'][seed.MENUS[cuisine-1][item][0]]
+        if sid in legacy_names:
+            if row['name'] not in legacy_names[sid]:
+                continue
+            file = DISH_IMAGES.get(row['name'])
+        else:
+            file = data['goodsImages'].get(row['name'])
         if file:
             description = (row['description'] or '').replace('配图为品类插画。','').strip()
             description += ' 配图为同类菜品参考实拍，实际出品以商户为准。'
@@ -107,8 +113,13 @@ def updates(database, data):
     for row in meals:
         if row['store_id'] in cuisines and placeholder(row) and (row['id']==1 or 677000001<=row['id']<=677000500):
             cuisine = cuisines[row['store_id']]
-            title = seed.MENUS[cuisine-1][4][0]
-            file = data['goodsImages'].get(title) or data['goodsImages'][seed.MENUS[cuisine-1][0][0]]
+            if row['store_id'] in legacy_names:
+                file = DISH_IMAGES.get(legacy_names[row['store_id']][0])
+                if not file:
+                    continue
+            else:
+                title = seed.MENUS[cuisine-1][4][0]
+                file = data['goodsImages'].get(title) or data['goodsImages'][seed.MENUS[cuisine-1][0][0]]
             change('setmeals',row,dict(image=PREFIX+file))
     return changes
 
@@ -147,7 +158,7 @@ def main():
                 if 'FROM `stores`' in sql:
                     values=[dict(id=670000001,name='演示\u0085店',category_id=1,image='/uploads/demo-catalog-500-v1/cuisine-1.svg',notice='demo-catalog-500-v1'),dict(id=9001,name='真实店',category_id=1,image='',notice='')]
                 elif 'FROM `goods`' in sql:
-                    values=[dict(id=671000020,store_id=670000001,name='南宁老友粉',image='',description='演示菜单；配图为品类插画。'),dict(id=671000021,store_id=670000001,name='经典螺蛳粉',image='/uploads/merchant-photo.jpg',description='商户上传'),dict(id=671000022,store_id=670000001,name='虾滑拼盘',image='',description='')]
+                    values=[dict(id=671000020,store_id=670000001,name='酸笋鲜肉老友粉',image='',description='演示菜单；配图为品类插画。'),dict(id=671000021,store_id=670000001,name='腐竹木耳螺蛳粉',image='/uploads/merchant-photo.jpg',description='商户上传'),dict(id=671000022,store_id=670000001,name='鲜虾滑小碟',image='',description='')]
                 else:
                     values=[]
                 return '\n'.join(json.dumps(row,ensure_ascii=False) for row in values)

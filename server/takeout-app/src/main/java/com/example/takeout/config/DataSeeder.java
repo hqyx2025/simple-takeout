@@ -297,6 +297,9 @@ public class DataSeeder implements ApplicationRunner {
             }
             List<Long> storeIds = jdbc.query("SELECT id FROM stores WHERE owner_id = ? ORDER BY id",
                     (rs, i) -> rs.getLong("id"), ownerId);
+            var categoryByName = new java.util.HashMap<String, Long>();
+            jdbc.query("SELECT name, id FROM categories WHERE type='MERCHANT' AND merchant_id=? AND status=1 AND deleted=0",
+                    (org.springframework.jdbc.core.RowCallbackHandler) rs -> categoryByName.put(rs.getString(1), rs.getLong(2)), ownerId);
             for (long storeId : storeIds) {
                 List<long[]> rows = jdbc.query(
                         "SELECT id, is_special, merchant_category_id FROM goods WHERE store_id = ? ORDER BY id",
@@ -309,6 +312,20 @@ public class DataSeeder implements ApplicationRunner {
                 if (usedCategories >= 2) {
                     // 已有 >=2 个分类在生效，切换本来就能工作，不动它
                     continue;
+                }
+                // 仅在初始化未分组的演示菜单时按菜名归类。旧版未知菜名沿用原来的分组规则。
+                String storeName = jdbc.queryForObject("SELECT name FROM stores WHERE id=?", String.class, storeId);
+                DemoMenu menu = DemoMenu.BY_STORE.get(storeName);
+                if (menu != null && usedCategories == 0) {
+                    for (DemoMenu.Dish dish : menu.dishes()) {
+                        Long category = categoryByName.get(menu.section(dish));
+                        if (category != null) {
+                            jdbc.update("UPDATE goods SET merchant_category_id=? WHERE store_id=? AND name=? AND merchant_category_id=0",
+                                    category, storeId, dish.name());
+                        }
+                    }
+                    if (jdbc.queryForObject("SELECT COUNT(DISTINCT merchant_category_id) FROM goods WHERE store_id=? AND merchant_category_id>0",
+                            Integer.class, storeId) >= 2) continue;
                 }
                 boolean hasNonSpecial = rows.stream().anyMatch(r -> r[1] == 0);
                 int cursor = 0;
@@ -402,11 +419,11 @@ public class DataSeeder implements ApplicationRunner {
         if (goodsCount != null && goodsCount > 0) {
             return;
         }
-        List<java.util.Map<String, Object>> stores = jdbc.queryForList("SELECT id, category_id FROM stores");
+        List<java.util.Map<String, Object>> stores = jdbc.queryForList("SELECT id, name FROM stores");
         for (java.util.Map<String, Object> store : stores) {
             long storeId = ((Number) store.get("id")).longValue();
-            int categoryId = ((Number) store.get("category_id")).intValue();
-            seedGoods(storeId, categoryId, 6);
+            DemoMenu menu = DemoMenu.BY_STORE.get(store.get("name"));
+            if (menu != null) seedGoods(storeId, menu);
         }
         log.info("商品数据为空，已为 {} 家店铺补齐商品", stores.size());
     }
@@ -416,14 +433,14 @@ public class DataSeeder implements ApplicationRunner {
         long[] merchantIds = ensureMerchantUsers();
         String[] names = {"光谷牛肉粉", "江汉路炸鸡铺", "东湖烧烤屋", "武昌热干面", "汉口甜品站",
                 "青山砂锅饭", "关山便当", "街角寿司屋", "南湖小龙虾", "珞喻路煲仔饭"};
-        int[] categories = {7, 6, 6, 7, 4, 1, 2, 8, 6, 1};
         double[] distances = {0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1};
         for (int i = 0; i < names.length; i++) {
             Integer exists = jdbc.queryForObject("SELECT COUNT(*) FROM stores WHERE name = ?", Integer.class, names[i]);
             if (exists != null && exists > 0) {
                 continue;
             }
-            int categoryId = categories[i];
+            DemoMenu menu = DemoMenu.BY_STORE.get(names[i]);
+            int categoryId = menu.category();
             jdbc.update("INSERT INTO stores(review_status,name, image, rating, monthly_sales, delivery_fee, min_order, delivery_time, distance, tags, notice, category_id, category_ids, owner_id, status, recommended, create_time) VALUES(1,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     names[i], "", 4.5 + (i % 5) * 0.1, 800 + i * 137,
                     2 + i % 3, 10 + i % 3 * 5, (18 + i * 2) + "分钟", distances[i] + "km",
@@ -431,7 +448,7 @@ public class DataSeeder implements ApplicationRunner {
                     categoryId, "[" + categoryId + "]", merchantIds[i % merchantIds.length], 1, 1, now());
             long storeId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
             placeNewDemoStore(storeId, i + 30);
-            seedGoods(storeId, categoryId, 6);
+            seedGoods(storeId, menu);
         }
     }
 
@@ -439,31 +456,17 @@ public class DataSeeder implements ApplicationRunner {
     private static final double SEED_BASE_LATITUDE = 22.8177;
     private static final double SEED_BASE_LONGITUDE = 108.3665;
 
-    private record CampusShop(String name, int category, String[] menu) {}
-
     /** 仅在演示模式补充；点位和菜单均为示例，已有同名门店不改写。 */
     private void ensureCampusDemoStores() {
         long[] owners = ensureMerchantUsers();
-        List<CampusShop> shops = List.of(
-                new CampusShop("老友粉", 7, new String[]{"经典老友粉", "酸辣牛肉粉", "炸蛋"}),
-                new CampusShop("桂味快餐", 2, new String[]{"柠檬鸭饭", "酸笋牛肉饭", "时蔬"}),
-                new CampusShop("茶饮站", 3, new String[]{"手打柠檬茶", "茉莉奶茶", "百香果茶"}),
-                new CampusShop("烧烤小铺", 6, new String[]{"烤鸡翅", "烤玉米", "肉串拼盘"}),
-                new CampusShop("螺蛳粉", 7, new String[]{"经典螺蛳粉", "酸笋拌粉", "炸腐竹"}),
-                new CampusShop("盖饭食堂", 2, new String[]{"黑椒鸡腿饭", "番茄牛腩饭", "番茄蛋汤"}),
-                new CampusShop("咖啡烘焙", 3, new String[]{"冰美式", "拿铁", "黄油可颂"}),
-                new CampusShop("糖水铺", 4, new String[]{"芋圆糖水", "红豆双皮奶", "龟苓膏"}),
-                new CampusShop("手作饺子", 7, new String[]{"玉米鲜肉饺", "韭菜鸡蛋饺", "凉拌黄瓜"}),
-                new CampusShop("轻食饭团", 2, new String[]{"照烧鸡肉饭团", "牛油果饭团", "玉米沙拉"}),
-                new CampusShop("鸡排小食", 6, new String[]{"椒盐鸡排", "炸红薯条", "鸡米花"}),
-                new CampusShop("砂锅小馆", 2, new String[]{"砂锅牛肉饭", "香菇滑鸡饭", "海带汤"}));
+        List<DemoMenu> shops = DemoMenu.BY_STORE.values().stream().filter(DemoMenu::campus).toList();
         String[] areas = {"北门周边", "校区东侧", "校区南侧"};
         // 公开校区点位约为 GCJ-02 22.74947, 108.45182；这里只生成校外演示点。
         double[][] points = {{22.7568, 108.4540}, {22.7490, 108.4620}, {22.7390, 108.4510}};
         TransactionTemplate tx = new TransactionTemplate(new JdbcTransactionManager(jdbc.getDataSource()));
         for (int i = 0; i < shops.size(); i++) {
-            CampusShop shop = shops.get(i);
-            String name = "【演示】南院" + shop.name();
+            DemoMenu shop = shops.get(i);
+            String name = shop.store();
             int area = i / 4;
             double latitude = points[area][0] + (i % 2) * 0.001;
             double longitude = points[area][1] + (i % 4 / 2) * 0.0013;
@@ -478,12 +481,7 @@ public class DataSeeder implements ApplicationRunner {
                         "南宁市邕宁区南宁学院" + areas[area] + "（演示点位）", latitude, longitude,
                         "演示店铺，店名、菜单及坐标仅供测试。", now());
                 long storeId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
-                for (int item = 0; item < shop.menu().length; item++) {
-                    jdbc.update("""
-                            INSERT INTO goods(store_id,name,description,price,category_id,stock,rating,create_time)
-                            VALUES(?,?,'演示菜单',?,?,50,0,?)
-                            """, storeId, shop.menu()[item], item == 0 ? 15 : item == 1 ? 18 : 8, shop.category(), now());
-                }
+                seedGoods(storeId, shop);
             });
         }
     }
@@ -625,7 +623,6 @@ public class DataSeeder implements ApplicationRunner {
                 "必胜客", "麦当劳", "德克士", "正新鸡排", "桥头排骨",
                 "柳州螺蛳粉", "重庆小面", "陕西凉皮", "东北饺子王", "山西刀削面"
         };
-        int[] baseCategory = {1, 3, 1, 2, 3, 5, 7, 6, 4, 2};
         double[] baseRating = {4.8, 4.9, 4.6, 4.7, 4.5, 4.8, 4.4, 4.6, 4.9, 4.5};
         int[] baseSales = {2356, 5621, 1890, 8900, 3200, 980, 1560, 2100, 4500, 1200};
 
@@ -633,20 +630,22 @@ public class DataSeeder implements ApplicationRunner {
         long storeSequence = 1;
         for (int i = 0; i < baseStores.length; i++) {
             long owner = merchantIds[i / 4];
+            DemoMenu menu = DemoMenu.BY_STORE.get(baseStores[i]);
             jdbc.update("INSERT INTO stores(review_status,name, image, rating, monthly_sales, delivery_fee, min_order, delivery_time, distance, tags, notice, category_id, category_ids, owner_id, status, create_time) VALUES(1,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     baseStores[i], "", baseRating[i], baseSales[i],
                     2 + i % 4, 12 + (i % 4) * 5,
                     (20 + i * 2) + "分钟", (0.5 + i * 0.3) + "km",
                     "[\"满减\",\"新客立减\"]", "本店菜品现做现卖，保证新鲜",
-                    baseCategory[i], "[" + baseCategory[i] + "]", owner, 1, now);
+                    menu.category(), "[" + menu.category() + "]", owner, 1, now);
             long persistedStoreId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
             placeNewDemoStore(persistedStoreId, (int) (storeSequence - 1));
-            seedGoods(persistedStoreId, baseCategory[i], 8);
+            seedGoods(persistedStoreId, menu);
             storeSequence++;
         }
         for (String name : extraStores) {
             long owner = merchantIds[(int) (storeSequence % 3)];
-            int cat = 1 + (int) (storeSequence % 8);
+            DemoMenu menu = DemoMenu.BY_STORE.get(name);
+            int cat = menu.category();
             int sales = 300 + ThreadLocalRandom.current().nextInt(5000);
             jdbc.update("INSERT INTO stores(review_status,name, image, rating, monthly_sales, delivery_fee, min_order, delivery_time, distance, tags, notice, category_id, category_ids, owner_id, status, create_time) VALUES(1,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     name, "", 4.0 + ThreadLocalRandom.current().nextDouble(0.9),
@@ -657,36 +656,23 @@ public class DataSeeder implements ApplicationRunner {
                     cat, "[" + cat + "]", owner, 1, now);
             long persistedStoreId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
             placeNewDemoStore(persistedStoreId, (int) (storeSequence - 1));
-            seedGoods(persistedStoreId, cat, 6);
+            seedGoods(persistedStoreId, menu);
             storeSequence++;
         }
     }
 
-    private void seedGoods(long storeId, int categoryId, int specialCount) {
-        String[] specialGoods = {
-                "招牌套餐", "经典单品", "人气小吃", "时令饮品", "特色主食", "加料升级"
-        };
-        String[] descriptions = {"精选食材，匠心制作", "招牌菜品，必点推荐", "人气爆款，销量领先",
-                "新鲜现做，美味可口", "特色风味，回味无穷", "经典口味，百吃不厌"};
-        double basePrice = 8 + ThreadLocalRandom.current().nextDouble(30);
-        for (int i = 0; i < specialCount; i++) {
-            double price = round2(basePrice + i * 3 + ThreadLocalRandom.current().nextDouble(5));
-            jdbc.update("INSERT INTO goods(store_id, name, description, price, original_price, image, category_id, sales, rating, tag, is_special, status, create_time) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                    storeId, specialGoods[i % specialGoods.length] + (i == 0 ? "(店长推荐)" : ""), descriptions[i % descriptions.length],
-                    price, round2(price + 3), "", categoryId,
-                    300 + ThreadLocalRandom.current().nextInt(2000),
-                    4.3 + ThreadLocalRandom.current().nextDouble(0.7),
-                    i == 0 ? "招牌" : "", i < specialGoods.length ? 1 : 0, 1, now());
-        }
-        // 程序化补充至 30 个商品
-        for (int i = specialCount; i < 30; i++) {
-            double price = round2(6 + ThreadLocalRandom.current().nextDouble(40));
-            jdbc.update("INSERT INTO goods(store_id, name, description, price, original_price, image, category_id, sales, rating, tag, is_special, status, create_time) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                    storeId, "精选菜品" + (i + 1), descriptions[i % descriptions.length],
-                    price, 0, "", categoryId,
-                    50 + ThreadLocalRandom.current().nextInt(1500),
-                    4.0 + ThreadLocalRandom.current().nextDouble(0.8),
-                    "", 0, 1, now());
+    private void seedGoods(long storeId, DemoMenu menu) {
+        int index = 0;
+        for (DemoMenu.Dish dish : menu.dishes()) {
+            boolean special = !menu.campus() && index < 6;
+            jdbc.update("""
+                    INSERT INTO goods(store_id, name, description, price, original_price, image, category_id,
+                                      sales, rating, tag, is_special, stock, status, create_time)
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,1,?)
+                    """, storeId, dish.name(), dish.description(), dish.price(), special ? dish.price() + 3 : 0,
+                    dish.image(), menu.category(), menu.campus() ? 0 : ThreadLocalRandom.current().nextInt(50, 1550),
+                    menu.campus() ? 0 : 4.5, index == 0 ? "招牌" : "", special ? 1 : 0, menu.campus() ? 50 : 999, now());
+            index++;
         }
     }
 
@@ -791,7 +777,7 @@ public class DataSeeder implements ApplicationRunner {
         double p1 = ((Number) goods.get(1).get("price")).doubleValue();
         String img = (String) goods.get(0).get("image");
         String now = now();
-        long setId = insertSetmealHeader(storeId, "超值双人套餐", "招牌组合，两份更划算",
+        long setId = insertSetmealHeader(storeId, "双人分享套餐", goods.get(0).get("name") + " + " + goods.get(1).get("name"),
                 round2(p0 + p1 - 3), round2(p0 + p1), img, now);
         insertSetmealItemRow(setId, g0, (String) goods.get(0).get("name"), 1);
         insertSetmealItemRow(setId, g1, (String) goods.get(1).get("name"), 1);

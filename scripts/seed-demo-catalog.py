@@ -31,14 +31,14 @@ BRANDS = [
 ]
 # Name, price, description. The last two items are suitable drink accompaniments.
 MENUS = [
-    [('南宁老友粉',14,'酸笋、豆豉与鲜肉现煮，米粉爽滑'),('经典螺蛳粉',16,'酸笋木耳配腐竹，汤底酸辣鲜香'),('桂林卤菜米粉',13,'卤汁拌粉配花生和酸豆角'),('生榨米粉',12,'传统生榨粉配肉末与时蔬'),('柠檬鸭饭',23,'柠檬鸭配米饭和应季蔬菜'),('酸笋牛肉饭',22,'酸笋与牛肉现炒，搭配米饭'),('香菇滑鸡饭',20,'香菇鸡肉配时蔬与米饭'),('招牌叉烧饭',21,'蜜汁叉烧配米饭和清爽蔬菜'),('香酥春卷',9,'蔬菜馅春卷，酥脆小食'),('凉拌青瓜',7,'青瓜拌蒜香汁，清爽配菜'),('手打柠檬茶',9,'鲜切柠檬与茶汤调配'),('冰镇酸梅汤',6,'乌梅山楂风味饮品')],
-    [('招牌黄焖鸡饭',22,'鸡肉与土豆炖煮，配一份米饭'),('黑椒牛柳饭',24,'牛柳搭配黑椒酱和时蔬'),('香煎鸡腿饭',21,'鸡腿配米饭，搭配双拼蔬菜'),('照烧鸡排饭',23,'照烧鸡排配海苔和米饭'),('番茄炒蛋饭',15,'番茄鸡蛋现炒，家常口味'),('鱼香肉丝饭',19,'肉丝配木耳胡萝卜，鲜香下饭'),('宫保鸡丁饭',20,'鸡丁花生与时蔬现炒'),('咖喱土豆鸡饭',21,'咖喱鸡肉配土豆和米饭'),('原味薯条',10,'现炸薯条，搭配番茄酱'),('蔬菜沙拉',12,'生菜黄瓜与玉米，独立酱料'),('蜂蜜柚子茶',8,'柚子风味清爽饮品'),('冰红茶',5,'清爽茶饮，独立包装')],
-    [('招牌茉莉奶茶',14,'茉莉茶香配醇香鲜奶'),('杨枝甘露',20,'芒果与西米搭配椰奶'),('芝士葡萄',22,'葡萄果肉搭配芝士奶盖'),('多肉草莓',21,'草莓果肉与清新茶底'),('黑糖珍珠鲜奶',18,'黑糖珍珠搭配鲜奶'),('生椰拿铁',20,'椰乳与咖啡调配'),('冰美式',14,'咖啡萃取，口感清爽'),('燕麦拿铁',21,'燕麦饮与咖啡调配'),('百香果双响',16,'百香果与椰果珍珠组合'),('乌龙纯茶',10,'乌龙茶汤，原叶茶香'),('鲜柠檬水',7,'鲜切柠檬清爽饮品'),('青提绿茶',16,'青提风味与绿茶调配')],
-    [('芒果千层',24,'芒果与奶油夹层，独立包装'),('草莓盒子蛋糕',26,'草莓果肉与轻盈奶油'),('经典提拉米苏',28,'咖啡与可可风味甜品'),('巴斯克芝士蛋糕',25,'芝士烘烤，绵密口感'),('芋泥麻薯杯',19,'芋泥与麻薯搭配'),('双皮奶',14,'奶香甜品，细腻口感'),('红豆椰汁西米露',15,'红豆、西米与椰汁组合'),('原味蛋挞双只',12,'酥皮蛋挞，两只装'),('黄油可颂',13,'黄油起酥烘焙点心'),('海盐小饼干',10,'海盐黄油风味烘焙小食'),('桂花乌龙茶',9,'桂花香与乌龙茶调配'),('鲜牛奶',8,'独立包装奶饮')],
-    [('招牌麻辣烫',26,'肉丸豆制品与时蔬组合'),('番茄肥牛小锅',32,'番茄汤底配肥牛和时蔬'),('菌汤鸡肉小锅',29,'菌菇汤底配鸡肉与蔬菜'),('藤椒鱼片锅',31,'藤椒风味鱼片与配菜'),('经典冒菜双拼',28,'荤素双拼，麻辣鲜香'),('骨汤关东煮',23,'骨汤丸子豆制品组合'),('虾滑拼盘',19,'虾滑小份，适合加菜'),('牛肉丸拼盘',16,'牛肉丸配时蔬'),('手工宽粉',8,'火锅宽粉加菜'),('香软米饭',3,'独立一份米饭'),('酸梅汤',7,'乌梅风味饮品'),('凉茶',6,'清爽凉茶饮品')],
-    [('孜然牛肉串',24,'牛肉炭烤，六串装'),('香辣鸡肉串',18,'鸡肉串烤，六串装'),('秘制五花肉串',22,'五花肉烤制，六串装'),('蒜香鸡翅',23,'蒜香烤鸡翅，两只装'),('烤鸡腿',16,'秘制风味鸡腿，一只装'),('香烤鱿鱼',20,'鱿鱼烤制，配孜然香料'),('烤玉米',9,'玉米现烤，一份装'),('蒜蓉烤茄子',13,'茄子配蒜蓉酱烤制'),('烤土豆片',8,'土豆片现烤，微辣口味'),('烤香菇',10,'香菇烤制，一份装'),('冰柠檬茶',8,'柠檬风味解腻茶饮'),('乌梅汁',7,'乌梅风味清爽饮品')],
-    [('红烧牛肉面',23,'红烧牛肉与汤面组合'),('番茄鸡蛋面',16,'番茄鸡蛋汤底配面条'),('香菇鸡汤面',20,'鸡汤配香菇与面条'),('重庆小面',15,'麻辣小面，配花生和时蔬'),('葱油拌面',13,'葱油拌面，咸香爽口'),('武汉热干面',12,'芝麻酱拌面，配萝卜丁'),('鲜肉小馄饨',18,'鲜肉馅馄饨，清汤口味'),('韭菜猪肉水饺',22,'手工水饺，十二只装'),('白菜猪肉水饺',21,'白菜猪肉馅，十二只装'),('香卤鸡蛋',4,'卤汁鸡蛋，一只装'),('豆浆',5,'原味豆浆饮品'),('酸梅汤',6,'乌梅风味解腻饮品')],
-    [('招牌加州卷',26,'蟹柳黄瓜与米饭组合'),('香烤鳗鱼卷',32,'鳗鱼配海苔与米饭'),('金枪鱼沙拉卷',28,'金枪鱼沙拉与米饭组合'),('蟹柳玉子卷',24,'蟹柳玉子配海苔米饭'),('三色蔬菜卷',18,'黄瓜胡萝卜与蔬菜组合'),('照烧鸡肉饭团',16,'照烧鸡肉馅饭团，两只装'),('玉子烧',14,'鸡蛋煎制，独立一份'),('海苔肉松饭团',15,'海苔肉松饭团，两只装'),('日式土豆沙拉',12,'土豆配胡萝卜沙拉'),('味噌汤',8,'味噌汤与豆腐海带组合'),('玄米茶',7,'玄米风味茶饮'),('蜜桃乌龙茶',9,'蜜桃风味与乌龙茶调配')]
+    [('酸笋鲜肉老友粉',14,'酸笋、豆豉与鲜肉现煮，米粉爽滑'),('腐竹木耳螺蛳粉',16,'酸笋木耳配腐竹，汤底酸辣鲜香'),('桂林花生卤菜粉',13,'卤汁拌粉配花生和酸豆角'),('肉末生榨米粉',12,'传统生榨粉配肉末与时蔬'),('南宁柠檬鸭饭',23,'柠檬鸭配米饭和应季蔬菜'),('酸笋炒牛肉饭',22,'酸笋与牛肉现炒，搭配米饭'),('香菇嫩滑鸡肉饭',20,'香菇鸡肉配时蔬与米饭'),('蜜汁叉烧饭',21,'蜜汁叉烧配米饭和清爽蔬菜'),('酥炸蔬菜春卷',9,'蔬菜馅春卷，酥脆小食'),('蒜香拌青瓜',7,'青瓜拌蒜香汁，清爽配菜'),('鲜柠手打红茶',9,'鲜切柠檬与茶汤调配'),('山楂乌梅凉饮',6,'乌梅山楂风味饮品')],
+    [('土豆黄焖鸡米饭',22,'鸡肉与土豆炖煮，配一份米饭'),('黑椒时蔬牛柳饭',24,'牛柳搭配黑椒酱和时蔬'),('香煎鸡腿双蔬饭',21,'鸡腿配米饭，搭配双拼蔬菜'),('海苔照烧鸡排饭',23,'照烧鸡排配海苔和米饭'),('家常番茄炒蛋饭',15,'番茄鸡蛋现炒，家常口味'),('木耳鱼香肉丝饭',19,'肉丝配木耳胡萝卜，鲜香下饭'),('花生宫保鸡丁饭',20,'鸡丁花生与时蔬现炒'),('咖喱鸡块土豆饭',21,'咖喱鸡肉配土豆和米饭'),('金黄脆薯条',10,'现炸薯条，搭配番茄酱'),('玉米田园沙拉',12,'生菜黄瓜与玉米，独立酱料'),('蜂蜜西柚茶',8,'柚子风味清爽饮品'),('清爽冰红茶',5,'清爽茶饮，独立包装')],
+    [('茉莉鲜奶茶',14,'茉莉茶香配醇香鲜奶'),('芒果椰香杨枝甘露',20,'芒果与西米搭配椰奶'),('芝士奶盖葡萄茶',22,'葡萄果肉搭配芝士奶盖'),('鲜果草莓茶',21,'草莓果肉与清新茶底'),('黑糖珍珠牛乳',18,'黑糖珍珠搭配鲜奶'),('椰香冰拿铁',20,'椰乳与咖啡调配'),('浓缩冰美式',14,'咖啡萃取，口感清爽'),('燕麦奶拿铁',21,'燕麦饮与咖啡调配'),('百香果珍珠椰果茶',16,'百香果与椰果珍珠组合'),('原叶乌龙茶',10,'乌龙茶汤，原叶茶香'),('鲜切柠檬水',7,'鲜切柠檬清爽饮品'),('青提茉莉绿茶',16,'青提风味与绿茶调配')],
+    [('鲜芒奶油千层',24,'芒果与奶油夹层，独立包装'),('草莓奶油盒子',26,'草莓果肉与轻盈奶油'),('可可提拉米苏',28,'咖啡与可可风味甜品'),('巴斯克烤芝士',25,'芝士烘烤，绵密口感'),('香芋麻薯甜品杯',19,'芋泥与麻薯搭配'),('广式双皮奶',14,'奶香甜品，细腻口感'),('椰香红豆西米露',15,'红豆、西米与椰汁组合'),('酥皮蛋挞（两只）',12,'酥皮蛋挞，两只装'),('法式黄油可颂',13,'黄油起酥烘焙点心'),('海盐黄油曲奇',10,'海盐黄油风味烘焙小食'),('桂花香乌龙',9,'桂花香与乌龙茶调配'),('原味鲜牛奶',8,'独立包装奶饮')],
+    [('荤素丸子麻辣烫',26,'肉丸豆制品与时蔬组合'),('浓汤番茄肥牛锅',32,'番茄汤底配肥牛和时蔬'),('鲜菌鸡肉小锅',29,'菌菇汤底配鸡肉与蔬菜'),('藤椒嫩鱼片锅',31,'藤椒风味鱼片与配菜'),('麻辣荤素冒菜',28,'荤素双拼，麻辣鲜香'),('骨汤丸子关东煮',23,'骨汤丸子豆制品组合'),('鲜虾滑小碟',19,'虾滑小份，适合加菜'),('弹牙牛肉丸',16,'牛肉丸配时蔬'),('火锅手工宽粉',8,'火锅宽粉加菜'),('白米饭（一碗）',3,'独立一份米饭'),('冰镇乌梅汤',7,'乌梅风味饮品'),('清润凉茶',6,'清爽凉茶饮品')],
+    [('孜然牛肉串（六串）',24,'牛肉炭烤，六串装'),('香辣鸡肉串（六串）',18,'鸡肉串烤，六串装'),('烤五花肉（六串）',22,'五花肉烤制，六串装'),('蒜香烤翅（两只）',23,'蒜香烤鸡翅，两只装'),('香烤大鸡腿',16,'秘制风味鸡腿，一只装'),('孜然烤鱿鱼',20,'鱿鱼烤制，配孜然香料'),('炭烤甜玉米',9,'玉米现烤，一份装'),('蒜蓉炭烤茄子',13,'茄子配蒜蓉酱烤制'),('微辣烤土豆片',8,'土豆片现烤，微辣口味'),('炭烤鲜香菇',10,'香菇烤制，一份装'),('柠檬冰茶',8,'柠檬风味解腻茶饮'),('冰爽乌梅汁',7,'乌梅风味清爽饮品')],
+    [('红烧牛肉汤面',23,'红烧牛肉与汤面组合'),('鲜番茄鸡蛋面',16,'番茄鸡蛋汤底配面条'),('香菇鸡汤细面',20,'鸡汤配香菇与面条'),('麻辣花生小面',15,'麻辣小面，配花生和时蔬'),('香葱油拌面',13,'葱油拌面，咸香爽口'),('芝麻酱热干面',12,'芝麻酱拌面，配萝卜丁'),('清汤鲜肉小馄饨',18,'鲜肉馅馄饨，清汤口味'),('韭菜鲜肉饺（十二只）',22,'手工水饺，十二只装'),('白菜猪肉饺（十二只）',21,'白菜猪肉馅，十二只装'),('五香卤蛋',4,'卤汁鸡蛋，一只装'),('原味豆浆',5,'原味豆浆饮品'),('冰镇乌梅汤',6,'乌梅风味解腻饮品')],
+    [('蟹柳黄瓜加州卷',26,'蟹柳黄瓜与米饭组合'),('蒲烧鳗鱼卷',32,'鳗鱼配海苔与米饭'),('金枪鱼沙拉寿司卷',28,'金枪鱼沙拉与米饭组合'),('蟹柳玉子寿司卷',24,'蟹柳玉子配海苔米饭'),('三色时蔬寿司卷',18,'黄瓜胡萝卜与蔬菜组合'),('照烧鸡肉双饭团',16,'照烧鸡肉馅饭团，两只装'),('日式厚蛋烧',14,'鸡蛋煎制，独立一份'),('海苔肉松双饭团',15,'海苔肉松饭团，两只装'),('日式土豆泥沙拉',12,'土豆配胡萝卜沙拉'),('豆腐海带味噌汤',8,'味噌汤与豆腐海带组合'),('日式玄米茶',7,'玄米风味茶饮'),('白桃乌龙茶',9,'蜜桃风味与乌龙茶调配')]
 ]
 TABLES = ['users','categories','stores','goods','goods_specs','marketing_activities','seckills','setmeals','setmeal_items']
 IDENTITY = {'users':['username','phone','role'], 'categories':['name','type','merchant_id'], 'stores':['name','owner_id','notice'], 'goods':['name','store_id'], 'goods_specs':['goods_id','name'], 'marketing_activities':['store_id','title'], 'seckills':['store_id','goods_id'], 'setmeals':['store_id','name'], 'setmeal_items':['setmeal_id','goods_id']}
@@ -52,6 +52,12 @@ def canonical(value):
 
 def fingerprint(value):
     return hashlib.sha256(json.dumps(canonical(value),ensure_ascii=False,separators=(',',':')).encode()).hexdigest()
+
+def menu_category(cuisine, item):
+    if item < 4: return 0
+    if cuisine == 2 or item >= 10: return 3
+    if cuisine == 3 or item >= 8 or (cuisine in (4, 5, 7) and item >= 6): return 2
+    return 1
 
 def build(anchors):
     assert sum(a['count'] for a in anchors)==500 and len(anchors)==14
@@ -77,7 +83,7 @@ def build(anchors):
             for item,(title,price,description) in enumerate(menu):
                 gid=671000000+number*20+item;goods.append(gid)
                 price=round(price+(index%3)*0.5,2);stock=120 if item<4 else 80+index%5*20
-                tables['goods'].append(dict(id=gid,store_id=store,name=title,description=f'{description}。演示菜单；配图为品类插画。',price=price,original_price=price+3 if item<2 else price,image=cover,category_id=cuisine+1,merchant_category_id=category_ids[0 if item<4 else 1 if item<8 else 2 if item<10 else 3],stock=stock,version=0,sales=0,rating=4.5,tag='招牌' if item<2 else '',is_special=int(item<2),status=1,deleted=0,create_time=start))
+                tables['goods'].append(dict(id=gid,store_id=store,name=title,description=f'{description}。演示菜单；配图为品类插画。',price=price,original_price=price+3 if item<2 else price,image=cover,category_id=cuisine+1,merchant_category_id=category_ids[menu_category(cuisine,item)],stock=stock,version=0,sales=0,rating=4.5,tag='招牌' if item<2 else '',is_special=int(item<2),status=1,deleted=0,create_time=start))
                 if item<4:
                     for variant,(label,extra,qty) in enumerate([('中杯',0,50),('大杯',3,70)] if cuisine==2 else [('标准份',0,50),('加量份',5,70)]):
                         tables['goods_specs'].append(dict(id=672000000+number*10+item*2+variant,goods_id=gid,name=label,price=price+extra,stock=qty,version=0,sort=variant,status=1,create_time=start))
@@ -85,7 +91,7 @@ def build(anchors):
             if number%5==0:
                 tables['seckills'].append(dict(id=676000000+number,goods_id=goods[4],store_id=store,price=max(1,menu[4][1]-4),quota=20,sold=0,start_time=start,end_time=end,status=1,create_time=start,start_time_dt=start,end_time_dt=end,create_time_dt=start))
             meal=677000000+number;original=round(menu[4][1]+menu[10][1]+2*(index%3)*0.5,2)
-            tables['setmeals'].append(dict(id=meal,store_id=store,name='双品搭配套餐',description=f'{menu[4][0]} + {menu[10][0]}，演示组合套餐',price=max(1,original-3),original_price=original,image=cover,status=1,create_time=start))
+            tables['setmeals'].append(dict(id=meal,store_id=store,name=f'{menu[4][0]}双品套餐',description=f'{menu[4][0]} + {menu[10][0]}',price=max(1,original-3),original_price=original,image=cover,status=1,create_time=start))
             for part,item in enumerate([4,10]):
                 tables['setmeal_items'].append(dict(id=678000000+number*2+part,setmeal_id=meal,goods_id=goods[item],goods_name=menu[item][0],quantity=1))
     result=dict(batch=BATCH,coordinate_system='GCJ02',created_at=start,anchors=anchors,tables=tables)
@@ -273,6 +279,13 @@ def main():
         anchors=[dict(label=f'区域{i}',count=count,latitude=22.8,longitude=108.4,address='测试区域',city='南宁市') for i,count in enumerate(counts)]
         catalog=build(anchors);assert len(catalog['tables']['stores'])==500
         assert len({s['name'] for s in catalog['tables']['stores']})==500
+        assert all(len({dish[0] for dish in menu}) == 12 for menu in MENUS)
+        categories = {c['id']:c['name'] for c in catalog['tables']['categories']}
+        for g in catalog['tables']['goods']:
+            if g['category_id'] == 3:
+                assert categories[g['merchant_category_id']] in ('招牌热销','解腻饮品')
+            if g['category_id'] == 4:
+                assert categories[g['merchant_category_id']] != '人气主食'
         for store in catalog['tables']['stores']:
             distance=111320*math.hypot(store['latitude']-22.8,(store['longitude']-108.4)*math.cos(math.radians(22.8)))
             assert 95<=distance<=1201

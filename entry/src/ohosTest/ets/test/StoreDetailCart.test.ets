@@ -15,7 +15,7 @@
  * 本用例的断言刻意与「初始数量」无关：先读当前数字，再点「+」，要求**恰好 +1**。
  * 修复前该断言必然失败（数字不会变），因此它能真正锁住这个缺陷。
  *
- * 固定数据（种子数据，见 DataSeeder）：storeId=2「星巴克咖啡」、goodsId=32「经典单品」
+ * 固定数据（种子数据，见 DataSeeder）：storeId=2「星巴克咖啡」、goodsId=32「醇香鲜奶拿铁」
  * 是**无规格**菜品（goods_specs 为空），因此商品行渲染的是「+」而不是「选规格」。
  */
 import { Driver, ON, Component } from '@kit.TestKit'
