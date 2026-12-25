@@ -5,6 +5,7 @@
 ### 演示菜单与店铺详情刷新
 
 - 40 家老店按店铺提供具体菜名、做法、分组与价格，12 家校园店和 500 家批量演示店同步更新。同步套餐明细、规格价、参考图映射和数据库样例，保留历史订单。鸿蒙端刷新同一商品时同步显示最新菜名、价格、图片与规格。
+- 线上仅更新演示数据，自动初始化保持关闭。事务提交 8,769 行，回读 552 家店、7,236 件商品、501 个套餐，未发现占位名、店内重名、分类归属错误、规格价或套餐金额不符，订单快照校验一致。线上域名健康、菜单、套餐与图片抽验通过。46 件商品无匹配图使用默认图，248 件沿用品类插画，12 家校园店缺封面。通过 `TemporaryCacheStorage/menu-refresh/results.sql` 可复查，结果见同目录 `cloud-final.log` 和 `http-direct.log`。
 - 本机 MySQL 对照 959 件商品，黄焖鸡双人套餐由 466.50 元调整为 42 元。临时表验证样例 1,200 件商品和 36 件校园商品，模拟商户改名后整批回滚。模拟器安装增量调试包并查看黄焖鸡详情，旧行键 5 项反测失败，修复后菜单与连点回归 8 项通过。
 - 执行 `python scripts/seed-demo-catalog.py self-test`、`python scripts/catalog-photos.py self-test`、`node --test scripts/store-menu-refresh.test.cjs scripts/store-cart-rapid-click.test.cjs` 及 `mvn -f server/pom.xml -pl takeout-app -am -Dtest=DemoMenuTest,DataSeederStockTest,DataSeederDisabledTest -Dsurefire.failIfNoSpecifiedTests=false test`（4 项通过）。按 AGENTS.md 构建 HAP 成功。原始日志及截图在 `TemporaryCacheStorage/menu-refresh/`，未做真机与独立复核。
 
